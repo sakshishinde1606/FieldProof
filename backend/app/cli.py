@@ -1,0 +1,137 @@
+import argparse
+import json
+import random
+from datetime import date, timedelta
+from pathlib import Path
+
+from geoalchemy2.shape import from_shape
+from shapely.geometry import box, shape
+from sqlalchemy import select
+
+from app.core.config import get_settings
+from app.core.security import hash_password
+from app.db.session import SessionLocal
+from app.models import Claim, Parcel, User
+
+SEASON = "rabi-2024-25"
+DISTRICT = "Ludhiana"
+
+
+def seed_demo() -> None:
+    """Insert deterministic, synthetic demo records. Shapes are not real parcel boundaries."""
+    settings = get_settings()
+    rng = random.Random(2025)
+    with SessionLocal.begin() as db:
+        admin = db.scalar(select(User).where(User.email == settings.demo_admin_email.lower()))
+        if admin is None:
+            db.add(
+                User(
+                    email=settings.demo_admin_email.lower(),
+                    password_hash=hash_password(settings.demo_admin_password),
+                    display_name="Demo Administrator",
+                    role="admin",
+                )
+            )
+
+        parcel_ids: list[tuple[str, float]] = []
+        for index in range(40):
+            ref = f"SYNTH-P-{index + 1:03d}"
+            parcel = db.scalar(select(Parcel).where(Parcel.parcel_ref == ref))
+            if parcel is None:
+                col, row = index % 8, index // 8
+                west = 75.70 + col * 0.008
+                south = 30.70 + row * 0.008
+                geom = box(west, south, west + 0.003, south + 0.003)
+                parcel = Parcel(
+                    parcel_ref=ref,
+                    geom=from_shape(geom, srid=4326),
+                    area_ha=4.0,
+                    district=DISTRICT,
+                    crop="wheat",
+                    season=SEASON,
+                    metadata_json={"synthetic": True, "boundary_status": "illustrative_not_authoritative"},
+                )
+                db.add(parcel)
+                db.flush()
+            parcel_ids.append((str(parcel.id), float(parcel.area_ha)))
+
+        for index in range(100):
+            policy_ref = f"SYNTH-C-{index + 1:04d}"
+            exists = db.scalar(select(Claim.id).where(Claim.policy_ref == policy_ref))
+            if exists:
+                continue
+            parcel_id, area_ha = parcel_ids[index % len(parcel_ids)]
+            loss_day = date(2025, 1, 1) + timedelta(days=rng.randrange(0, 90))
+            db.add(
+                Claim(
+                    policy_ref=policy_ref,
+                    parcel_id=parcel_id,
+                    claimed_crop="wheat",
+                    loss_date=loss_day,
+                    claim_date=loss_day + timedelta(days=rng.randrange(1, 8)),
+                    claimed_area_ha=round(area_ha * rng.uniform(0.7, 1.05), 2),
+                    claimed_loss_pct=round(rng.uniform(20, 100), 1),
+                    status="submitted",
+                )
+            )
+    print("Seeded 40 synthetic parcels and 100 synthetic claims (no claimant PII).")
+
+
+def import_geojson(path: Path) -> None:
+    """Import a FeatureCollection; each feature must include parcel_ref and area_ha properties."""
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if payload.get("type") != "FeatureCollection" or not isinstance(payload.get("features"), list):
+        raise ValueError("Input must be a GeoJSON FeatureCollection")
+    imported = 0
+    with SessionLocal.begin() as db:
+        for feature in payload["features"]:
+            properties = feature.get("properties") or {}
+            ref = str(properties.get("parcel_ref", "")).strip()
+            area = properties.get("area_ha")
+            if not ref or area is None or float(area) <= 0:
+                raise ValueError("Every feature needs non-empty parcel_ref and positive area_ha")
+            raw_geometry = feature.get("geometry")
+            if not raw_geometry or raw_geometry.get("type") not in {"Polygon", "MultiPolygon"}:
+                raise ValueError(f"Parcel {ref} must have Polygon or MultiPolygon geometry")
+            geometry = shape(raw_geometry)
+            if geometry.geom_type == "Polygon":
+                from shapely.geometry import MultiPolygon
+
+                geometry = MultiPolygon([geometry])
+            if geometry.geom_type != "MultiPolygon" or not geometry.is_valid or geometry.is_empty:
+                raise ValueError(f"Parcel {ref} must have valid, non-empty Polygon/MultiPolygon geometry")
+            if db.scalar(select(Parcel.id).where(Parcel.parcel_ref == ref)):
+                raise ValueError(f"Parcel reference already exists: {ref}")
+            db.add(
+                Parcel(
+                    parcel_ref=ref,
+                    geom=from_shape(geometry, srid=4326),
+                    area_ha=float(area),
+                    district=str(properties.get("district", DISTRICT)),
+                    crop=str(properties.get("crop", "wheat")),
+                    season=str(properties.get("season", SEASON)),
+                    metadata_json={
+                        "import_source": path.name,
+                        "synthetic": bool(properties.get("synthetic", False)),
+                    },
+                )
+            )
+            imported += 1
+    print(f"Imported {imported} parcels from {path}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="fieldproof")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("seed-demo", help="Create deterministic synthetic demo users, parcels and claims")
+    importer = commands.add_parser("import-geojson", help="Import validated parcel GeoJSON")
+    importer.add_argument("path", type=Path)
+    args = parser.parse_args()
+    if args.command == "seed-demo":
+        seed_demo()
+    elif args.command == "import-geojson":
+        import_geojson(args.path)
+
+
+if __name__ == "__main__":
+    main()
