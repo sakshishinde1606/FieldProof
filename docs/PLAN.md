@@ -1,0 +1,62 @@
+# Four-Week Plan
+
+One developer, 25–30 focused hours/week, five workdays/week. Scope: one region/crop/season, 40–60 parcels, 100–150 synthetic claims. Proposed wheat in Ludhiana, Punjab, rabi 2024–25 awaits imagery verification. Feature freeze at end of Day 17.
+
+## Current status (Week 1)
+Planning docs, Compose services, FastAPI/JWT skeleton, SQLAlchemy schema, Alembic initial migration, deterministic synthetic seed/import commands, initial scoring YAML and one-parcel GEE spike script are scaffolded. The GEE spike has not run: authoritative parcel GeoJSON and Earth Engine project/auth are still needed. Synthetic seed geometries are illustrative only and are not suitable GEE inputs. Database-backed validation remains pending a local Compose run. Local lint/test execution is pending project dependency installation; the current environment has Python 3.13 but lacks the project dependencies, Ruff and Docker.
+
+| Day | Work | Exit criterion |
+|---|---|---|
+| 1 | GEE spike, boundaries/CRS, one-parcel pipeline | Checklist and go/no-go recorded |
+| 2 | Repo, Compose, config and health | DB/PostGIS, Redis, MinIO, API, worker, web start |
+| 3 | Models, migration, GeoJSON validation | Migration and parcel import work |
+| 4 | JWT roles, synthetic seed and API | Permissions work; no PII |
+| 5 | Fixture/replay adapter, MinIO cache, observation upsert | One command stores fixture observations |
+| 6 | Real GEE filter, mask, NDVI composite | One parcel fetched with coverage metadata |
+| 7 | reduceRegions batch, CRS/scale, retry/idempotency | Batch cached and persisted |
+| 8 | Claim queue/detail API | Seeded evidence response works |
+| 9 | Frontend/auth/queue | Analyst sees claims from API |
+| 10 | MapLibre parcel map/detail | Selected parcel renders |
+| 11 | NDVI timeline/loss marker/coverage | Stored series charts without live GEE |
+| 12 | Integrity and canopy rules | Deterministic explainable flags |
+| 13 | Assessment history/audit base | Immutable versioned reassessment |
+| 14 | Celery assessment/review | DB-to-UI vertical slice |
+| 15 | Neighborhood/missingness confidence | Sparse data lowers confidence visibly |
+| 16 | Isolation Forest/benchmark skeleton | Fixed-seed output/explanation persists |
+| 17 | Review/audit/PDF/CSV minimums | Field-visit decision audited; freeze starts |
+| 18 | Frozen scope, retry/idempotency/logging | Repeated jobs do not duplicate data |
+| 19 | Backend/PostGIS/GEE fixture tests | Replay needs no live GEE |
+| 20 | Frontend checks and Playwright flow | Queue-to-case-to-review passes |
+| 21 | Scenario metrics and ablation | Precision@K, recall@K, top-decile lift, missing rate and ablation labeled synthetic |
+| 22 | GitHub Actions | Lint/tests/build/Docker pass |
+| 23 | Readiness/auth/report/export hardening | Operator diagnoses job/dependency failures |
+| 24 | Clean-machine Compose, seed/process/docs | Demo runs without manual DB edits |
+| 25 | Rehearsal and blocker fixes | Full demo narrative completes |
+
+## Day 1 GEE spike checklist
+- [ ] Confirm representative Ludhiana wheat parcel boundaries, source and CRS.
+- [ ] Verify COPERNICUS/S2_SR_HARMONIZED usable dates over rabi 2024–25 sample parcels.
+- [ ] Test cloud/cirrus masking and NDVI on known acquisitions; inspect against imagery.
+- [ ] Test candidate loss-window composites; record counts, coverage and empty-window behavior.
+- [ ] Run reduceRegions on one parcel and a batch; verify scale, CRS, reducer and area interpretation.
+- [ ] Estimate latency/quota/payload; verify MinIO raw cache and PostGIS normalized output.
+- [ ] Record authentication/setup, reproducible command, fixture and fixture-only fallback.
+- [ ] Decide go/no-go from observed imagery. If inadequate, list alternatives for approval; do not silently change scope.
+
+## Must ship
+Sentinel-2 NDVI batch/cache; PostGIS observations; versioned explainable score/bands/flags/confidence; queue/map/time series/evidence; reviews/audit; PDF/CSV; Compose, migrations, synthetic seed, auth, tests, CI, clean-machine demo.
+
+## Optional after core works
+Weather corroboration, review analytics, dynamic NDVI raster/time slider, Sentinel-1 fallback.
+
+## Open questions / risks
+- Usable image cadence/cloud coverage is unknown until Day 1.
+- Boundary source/redistribution rights, CRS and area method need confirmation.
+- Policy chronology without actual policy terms may only support illustrative synthetic checks.
+- Wheat loss windows and NDVI thresholds need tuning and provisional labels.
+- Define weight renormalization and minimum evidence for insufficient_data.
+- 40–60 parcels may be too few for neighborhood/Isolation Forest stability; mark unavailable below minimum.
+- GEE credentials, quota, terms and outages make fixture replay essential.
+- Scenario metrics measure synthetic scenarios, not real-world fraud accuracy.
+- Keep PDF/storage simple; optional items are first cuts under time pressure.
+- Set token lifetime, password policy, export/retention limits and analyst job permissions before implementation.

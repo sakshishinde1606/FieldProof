@@ -1,0 +1,59 @@
+# Scoring Design
+
+## Interpretation
+The 0–100 score ranks claims for human verification: ranking, not proof of fraud, and not an indemnity decision. Show evidence, uncertainty, flags, confidence, scoring version and input hash. Do not fabricate fraud labels.
+
+## Five provisional components
+Weights total 100%; anomaly contribution is capped at 18%.
+1. Claim integrity (25%): duplicate/overlapping claims, impossible chronology, claimed area versus parcel area. Explain each signal; duplication alone is not proof.
+2. Canopy-loss mismatch (25%): claimed loss date versus NDVI change relative to the parcel's own pre-loss baseline, subject to coverage/window minimums.
+3. Loss persistence (17%): compare near-total loss claim with sustained decline versus quick recovery/no meaningful drop; requires adequate post-loss observations.
+4. Neighborhood anomaly (15%): robust comparison to nearby same-crop/season parcels with minimum cohort size and compatibility.
+5. Observation quality and bounded ML (18%): report cloud-free observations/valid pixels; quality primarily affects confidence. Isolation Forest on engineered features contributes at most 18 points and uses no fraud labels. Cloud gaps alone never raise mismatch risk.
+
+The specification names observation quality as a score component while also requiring missingness to reduce confidence. Keep coverage distinct from mismatch and resolve its exact score contribution with scenarios.
+
+## Missing data and Isolation Forest
+Each component returns normalized 0–100 value, flags, inputs and availability. Exclude unavailable component weights and renormalize; never substitute zero. Expose available-weight fraction and confidence. Below configured evidence minimum return insufficient_data and capped confidence. Define thresholds with scenarios. Persist exact feature values/units/null state, observation IDs, config/model versions, cohort definition and canonical input hash; same inputs/version must replay identically.
+
+Fit Isolation Forest on robustly scaled engineered cohort features with fixed seed and recorded library/model/artifact version. Map anomaly score to cohort percentile and cap contribution. Explain using signed deviations from cohort median and robust spread (e.g. MAD), labeled as context, not causal attribution. Below minimum cohort size mark unavailable and renormalize. Exclude claimant IDs.
+
+## YAML example
+```yaml
+version: "2024-25.1"
+score_range: [0, 100]
+risk_bands:
+  low: [0, 24.99]
+  medium: [25, 49.99]
+  high: [50, 74.99]
+  critical: [75, 100]
+minimums:
+  valid_pixel_pct: 50
+  neighborhood_cohort: 8
+  isolation_forest_cohort: 30
+weights:
+  claim_integrity: 0.25
+  canopy_loss_mismatch: 0.25
+  loss_persistence: 0.17
+  neighborhood_anomaly: 0.15
+  observation_quality_and_ml: 0.18
+isolation_forest:
+  enabled: true
+  max_total_weight: 0.18
+  contamination: 0.05
+  random_state: 2025
+  features: [ndvi_drop, recovery_rate, neighborhood_residual, area_ratio]
+windows:
+  baseline_days: 45
+  post_loss_days: 60
+rules:
+  area_mismatch_ratio: 1.15
+  duplicate_overlap_threshold: 0.80
+  meaningful_ndvi_drop: 0.20
+missing_data:
+  available_weight_renormalize: true
+  minimum_available_weight: 0.50
+  confidence_cap_when_insufficient: 30
+```
+
+Values are illustrative pending scenario tuning. Validate keys/ranges, weight sum, band bounds, immutable versioning and anomaly cap. Store exact config version/hash on each assessment.

@@ -1,0 +1,40 @@
+# Architecture
+
+## Components and data flow
+A scheduled or admin-triggered batch job enters Redis/Celery. A worker calls the GEE adapter, filters Sentinel-2 SR Harmonized imagery, masks clouds, computes NDVI composites, and reduces parcel geometries. Raw responses are cached in MinIO; normalized observations are stored in PostGIS. Claims and boundaries enter through validated imports. Assessment reads stored claims/observations, computes versioned features and rules plus a bounded Isolation Forest component, then persists an immutable result. FastAPI serves queue, case evidence, reviews, audit and exports. React consumes the API and persisted observations only; it never calls GEE.
+
+Weather (CHIRPS or ERA5-Land) is optional after Sentinel-2 works, behind the same batch/cache/persistence pattern.
+
+## System diagram
+```mermaid
+flowchart LR
+  GEE[Earth Engine Sentinel-2 batch] --> AD[GEE adapter: cloud mask, NDVI, reduceRegions]
+  S[Scheduler or admin request] --> Q[Redis and Celery worker]
+  Q --> AD
+  AD --> M[(MinIO raw responses and snapshots)]
+  AD --> DB[(PostgreSQL and PostGIS observations)]
+  C[Claims and GeoJSON import] --> DB
+  DB --> E[Assessment and versioned scoring]
+  E --> DB
+  DB --> API[FastAPI]
+  API --> WEB[React and MapLibre dashboard]
+  API --> R[PDF and CSV]
+  API --> AU[(Audit events)]
+```
+
+## Repository tree
+```text
+.
+├── AGENTS.md
+├── docker-compose.yml
+├── backend/
+│   ├── app/ (api, core, db, models, schemas, services, worker)
+│   ├── app/versions/ (Alembic migrations)
+│   ├── app/scoring_v1.yaml
+│   ├── app/gee_spike.py
+│   └── tests/
+├── data/README.md (optional imported GeoJSON; demo seed generated in code)
+└── docs/ (ARCHITECTURE, DATA_MODEL, API, SCORING, PLAN)
+```
+
+The dashboard only reads persisted data. It never waits on a live Earth Engine request during normal use. The Week 1 seed creates 40 illustrative synthetic parcel shapes and 100 synthetic claims; those shapes are not authoritative and must not be sent to GEE.

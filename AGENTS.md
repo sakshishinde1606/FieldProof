@@ -1,0 +1,18 @@
+# FieldProof Engineering Guide
+
+## Product boundary
+FieldProof output is ranking, not proof of fraud. It prioritizes claims for analyst verification; it does not decide fraud or indemnity. The dashboard never calls live GEE. Every assessment must be reproducible from stored features plus its immutable scoring version/configuration hash.
+
+## Stack
+- Python 3.12: FastAPI, SQLAlchemy 2, Alembic, Pydantic, JWT and role-based access.
+- PostgreSQL 16 + PostGIS; Redis + Celery; MinIO/S3.
+- Earth Engine batch adapter: Sentinel-2 SR Harmonized, cloud masking, NDVI composites and parcel zonal statistics. Weather is optional after Sentinel-2 works.
+- React, TypeScript, Vite, TanStack Query, Tailwind, MapLibre GL JS, Recharts; Jinja2 PDF and CSV exports; Docker Compose; GitHub Actions.
+
+## Conventions and commands
+Keep API, domain/scoring, persistence, ingestion, workers and UI separate. Keep GEE behind a batch adapter with fixture/replay mode. Use typed schemas, UTC timestamps, migrations, stable IDs, structured logs, explicit feature units and CRS. Cache raw GEE responses in MinIO and derived observations in PostGIS. Demo data contains no claimant PII. Missing data is not zero risk.
+
+Install Python dependencies with python -m pip install -e "backend[dev]". Planned commands: docker compose up --build; docker compose exec api alembic upgrade head; docker compose exec api python -m app.cli seed-demo; ruff check backend; ruff format --check backend; python -m pytest backend/tests. Frontend targets after UI scaffolding: npm run lint, npm test, npm run build, npx playwright test. CI runs lint, tests, frontend checks/build and Docker builds. Tests and demo support GEE fixture/replay; no live Earth Engine calls in CI.
+
+## Scope
+One region, crop and season. Proposed wheat in Ludhiana, Punjab, rabi 2024–25 pending the Day 1 imagery spike. Target 40–60 parcels and 100–150 synthetic claims. Excludes real claimant data, PMFBY integration, nationwide coverage, multiple crops/regions, deep-learning classification, Kubernetes and mobile apps.

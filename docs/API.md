@@ -1,0 +1,30 @@
+# API Contract (planned)
+
+Base path /api/v1. JSON uses UUID strings, ISO dates, UTC ISO-8601 timestamps, percentages 0–100 and GeoJSON EPSG:4326. Protected routes require Bearer JWT. Error envelope: {error:{code,message,request_id,details}}.
+
+## Roles
+Analyst: read claims/parcels/observations/assessments/audit; append reviews; request assessment/report jobs; download authorized artifacts. Admin: analyst permissions plus manage users, import demo data, activate validated scoring versions, trigger ingestion and inspect job failures. Health/readiness are public. Enforce permissions server-side.
+
+## Endpoints
+| Method/path | Role | Purpose |
+|---|---|---|
+| GET /health, /ready | public | Liveness/readiness |
+| POST /auth/token | public | Issue JWT |
+| GET /claims | analyst | Paginated queue; filters band/status/district/crop/season/score |
+| GET /claims/{claim_id} | analyst | Claim, parcel summary, latest assessment/review |
+| GET /claims/{claim_id}/evidence | analyst | Flags/features/missing inputs/stored observations |
+| GET /parcels/{parcel_id}; GET /parcels/{parcel_id}/observations | analyst | GeoJSON and stored series; no GEE call |
+| POST /claims/{claim_id}/assessments; GET /assessments/{assessment_id} | analyst | Queue assessment (202); retrieve immutable result |
+| POST/GET /claims/{claim_id}/reviews | analyst | Append review and read history |
+| POST /jobs/observations; GET /jobs/{job_id} | admin/analyst | Queue batch and inspect status/retries |
+| GET /audit-events | analyst | Filtered audit trail |
+| POST /claims/{claim_id}/reports; GET /reports/{report_id} | analyst | Queue/download PDF |
+| GET /exports/claims.csv | analyst | Filtered, audited CSV |
+| GET/POST/PATCH /admin/users | admin | User management |
+| GET /admin/scoring-versions; POST /admin/scoring-versions/{version}/activate | admin | Inspect/activate config, audited |
+| GET /benchmarks/latest | analyst | Synthetic benchmark, clearly labeled |
+
+## Shapes
+Token response: {access_token,token_type:bearer,expires_in}. Queue: {items:[{id,policy_ref,parcel_id,district,claimed_crop,loss_date,claim_date,status,latest_assessment:{id,score,risk_band,confidence,scoring_version,assessed_at}}],next_cursor}. Evidence contains claim, parcel {id,geometry,area_ha}, assessment {id,score,risk_band,confidence,component_scores,flags:[{code,severity,explanation,values}],feature_values,missing_inputs,scoring_version,input_hash}, observations [{window_start,window_end,source,mean_ndvi,valid_pixel_pct,cloud_free_obs_count}], and disclaimer “Ranking for analyst review; not proof of fraud.”
+
+Review POST body: {assessment_id,decision,notes}; decisions clear/request_evidence/field_visit_required; 201 returns IDs and timestamp. Observation job body: {parcel_ids,window_start,window_end,source_mode:fixture|gee}; 202 returns {job_id,status}. Assessment/report requests are asynchronous too. Dashboard reads persisted data only. Set pagination/date/export limits and token lifetime before production use.
