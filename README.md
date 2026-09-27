@@ -9,6 +9,8 @@ Explainable crop-insurance claim triage for analyst review. The score is ranking
 4. In another terminal, run docker compose exec api alembic upgrade head, then docker compose exec api python -m app.cli seed-demo.
 5. Open API docs at http://localhost:8000/docs. Demo login defaults are in .env.example.
 
+Compose starts a one-shot MinIO initialization service that creates the `fieldproof-evidence` bucket before the API and worker start. The API health check uses `/health`; `/ready` also verifies database connectivity.
+
 Seed parcels and claims are synthetic and contain no claimant PII. Their geometries are illustrative only and must not be used for real Earth Engine analysis. Import authoritative parcel GeoJSON with parcel_ref and area_ha properties using docker compose exec api python -m app.cli import-geojson /data/path.geojson.
 
 ## Day 1 GEE spike
