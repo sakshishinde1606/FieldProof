@@ -3,7 +3,7 @@
 One developer, 25–30 focused hours/week, five workdays/week. Scope: one region/crop/season, 40–60 parcels, 100–150 synthetic claims. Proposed wheat in Ludhiana, Punjab, rabi 2024–25 awaits imagery verification. Feature freeze at end of Day 17.
 
 ## Current status (Week 1)
-Planning docs, Compose services, FastAPI/JWT skeleton, SQLAlchemy schema, Alembic initial migration, deterministic synthetic seed/import commands, initial scoring YAML and one-parcel GEE spike script are scaffolded. The GEE spike has not run: authoritative parcel GeoJSON and Earth Engine project/auth are still needed. Synthetic seed geometries are illustrative only and are not suitable GEE inputs. Database-backed validation remains pending a local Compose run. Local lint/test execution is pending project dependency installation; the current environment has Python 3.13 but lacks the project dependencies, Ruff and Docker.
+Planning docs, Compose services, FastAPI/JWT skeleton, SQLAlchemy schema, Alembic initial migration, deterministic synthetic seed/import commands, initial scoring YAML and one-parcel GEE spike script are scaffolded. The GEE spike has not run: authoritative parcel GeoJSON and Earth Engine project/auth are still needed. Synthetic seed geometries are illustrative only and are not suitable GEE inputs. Two security unit tests pass; Ruff lint/format and offline Alembic SQL generation pass. Docker is unavailable in this environment, so Compose-backed migration/seed validation remains pending.
 
 | Day | Work | Exit criterion |
 |---|---|---|
