@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     minio_secret_key: str = "fieldproof-local-only"
     minio_bucket: str = "fieldproof-evidence"
     minio_secure: bool = False
+    gee_project: str | None = None
+    gee_cloud_percentage: int = 80
+    gee_scale_m: int = 10
 
 
 @lru_cache

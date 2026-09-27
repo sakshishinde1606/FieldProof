@@ -4,7 +4,7 @@ import random
 from datetime import date, timedelta
 from pathlib import Path
 
-from geoalchemy2.shape import from_shape
+from geoalchemy2.shape import from_shape, to_shape
 from shapely.geometry import box, shape
 from sqlalchemy import select
 
@@ -133,12 +133,21 @@ def import_geojson(path: Path) -> None:
 def ingest_observations(parcel_ref: str, fixture_path: Path, mode: str, start: date | None, end: date | None) -> None:
     settings = get_settings()
     cache = MinioRawResponseCache.from_settings(settings)
-    adapter = FixtureReplayAdapter(fixture_path, cache)
+    adapter = FixtureReplayAdapter(
+        fixture_path,
+        cache,
+        gee_project=settings.gee_project,
+        cloud_percentage=settings.gee_cloud_percentage,
+        scale_m=settings.gee_scale_m,
+    )
     with SessionLocal.begin() as db:
         parcel = db.scalar(select(Parcel).where(Parcel.parcel_ref == parcel_ref))
         if parcel is None:
             raise ValueError(f"Unknown parcel reference: {parcel_ref}")
-        result = adapter.fetch(parcel_ref, start=start, end=end, mode=mode)
+        parcel_geometry = None
+        if mode == "live":
+            parcel_geometry = {"type": "Feature", "geometry": to_shape(parcel.geom).__geo_interface__}
+        result = adapter.fetch(parcel_ref, start=start, end=end, mode=mode, parcel_geometry=parcel_geometry)
         count = upsert_observations(db, parcel.id, result)
     print(
         json.dumps(
@@ -147,6 +156,7 @@ def ingest_observations(parcel_ref: str, fixture_path: Path, mode: str, start: d
                 "observations_upserted": count,
                 "raw_object_key": result.raw_object_key,
                 "cache_hit": result.cache_hit,
+                "coverage_metadata": result.coverage_metadata,
                 "mode": mode,
             }
         )
@@ -160,11 +170,11 @@ def main() -> None:
     importer = commands.add_parser("import-geojson", help="Import validated parcel GeoJSON")
     importer.add_argument("path", type=Path)
     observations = commands.add_parser(
-        "ingest-observations", help="Cache fixture/replay observations in MinIO and upsert PostGIS rows"
+        "ingest-observations", help="Fetch fixture, replay cache, or live GEE observations into MinIO/PostGIS"
     )
     observations.add_argument("--parcel-ref", default="SYNTH-P-001")
     observations.add_argument("--fixture", type=Path, default=default_fixture_path())
-    observations.add_argument("--mode", choices=("fixture", "replay"), default="fixture")
+    observations.add_argument("--mode", choices=("fixture", "replay", "live"), default="fixture")
     observations.add_argument("--start", type=date.fromisoformat)
     observations.add_argument("--end", type=date.fromisoformat)
     args = parser.parse_args()

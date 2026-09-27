@@ -4,8 +4,9 @@ import hashlib
 import io
 import json
 import re
-from dataclasses import dataclass
-from datetime import date
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -92,6 +93,7 @@ class AdapterResult:
     observations: tuple[ObservationPayload, ...]
     raw_object_key: str
     cache_hit: bool
+    coverage_metadata: dict[str, Any] = field(default_factory=dict)
 
 
 def _optional_float(value: Any, field: str, lower: float, upper: float | None = None) -> float | None:
@@ -135,17 +137,45 @@ def _safe_component(value: str) -> str:
 
 
 class FixtureReplayAdapter:
-    """Read deterministic fixture data and replay cached raw responses."""
+    """Read fixture data, replay cached responses, or fetch Sentinel-2 from GEE."""
 
-    def __init__(self, fixture_path: Path, cache: RawResponseCache, source: str = "sentinel2_fixture") -> None:
+    gee_collection_id = "COPERNICUS/S2_SR_HARMONIZED"
+    live_source = "sentinel2_gee"
+    _masked_scl_classes = (3, 8, 9, 10, 11)
+
+    def __init__(
+        self,
+        fixture_path: Path,
+        cache: RawResponseCache,
+        source: str = "sentinel2_fixture",
+        *,
+        gee_api: Any | None = None,
+        gee_project: str | None = None,
+        cloud_percentage: int = 80,
+        scale_m: int = 10,
+        max_pixels: int = 1_000_000_000,
+    ) -> None:
         self.fixture_path = fixture_path
         self.cache = cache
         self.source = source
+        self.gee_api = gee_api
+        self.gee_project = gee_project
+        if not 0 <= cloud_percentage <= 100:
+            raise ValueError("cloud_percentage must be between 0 and 100")
+        if scale_m <= 0:
+            raise ValueError("scale_m must be positive")
+        if max_pixels <= 0:
+            raise ValueError("max_pixels must be positive")
+        self.cloud_percentage = cloud_percentage
+        self.scale_m = scale_m
+        self.max_pixels = max_pixels
+        self._gee_initialized = False
 
-    def _object_key(self, parcel_ref: str, start: date | None, end: date | None) -> str:
+    def _object_key(self, parcel_ref: str, start: date | None, end: date | None, *, source: str | None = None) -> str:
         start_label = start.isoformat() if start else "all"
         end_label = end.isoformat() if end else "all"
-        return f"gee/raw/{_safe_component(self.source)}/{_safe_component(parcel_ref)}/{start_label}_{end_label}.json"
+        source_label = source or self.source
+        return f"gee/raw/{_safe_component(source_label)}/{_safe_component(parcel_ref)}/{start_label}_{end_label}.json"
 
     def _load_fixture(self, parcel_ref: str, start: date | None, end: date | None) -> dict[str, Any]:
         fixture_bytes = self.fixture_path.read_bytes()
@@ -173,6 +203,137 @@ class FixtureReplayAdapter:
             "fixture_sha256": hashlib.sha256(fixture_bytes).hexdigest(),
         }
 
+    def _load_gee(self) -> Any:
+        if self.gee_api is None:
+            try:
+                import ee
+            except ImportError as exc:  # pragma: no cover - dependency is declared, but keep the error useful
+                raise RuntimeError("earthengine-api is required for live mode") from exc
+            self.gee_api = ee
+        if not self._gee_initialized:
+            initialize = getattr(self.gee_api, "Initialize", None)
+            if initialize is not None:
+                if self.gee_project:
+                    initialize(project=self.gee_project)
+                else:
+                    initialize()
+            self._gee_initialized = True
+        return self.gee_api
+
+    @staticmethod
+    def _get_info(value: Any) -> Any:
+        return value.getInfo() if hasattr(value, "getInfo") else value
+
+    @staticmethod
+    def _geojson_geometry(parcel_geometry: Mapping[str, Any]) -> Mapping[str, Any]:
+        geometry = parcel_geometry.get("geometry") if parcel_geometry.get("type") == "Feature" else parcel_geometry
+        if not isinstance(geometry, Mapping) or geometry.get("type") not in {"Polygon", "MultiPolygon"}:
+            raise ValueError("parcel_geometry must be a GeoJSON Polygon, MultiPolygon, or Feature")
+        return geometry
+
+    def _cloud_mask(self, image: Any) -> Any:
+        scl = image.select("SCL")
+        clear = scl.neq(self._masked_scl_classes[0])
+        for class_value in self._masked_scl_classes[1:]:
+            clear = clear.And(scl.neq(class_value))
+        ndvi = image.normalizedDifference(["B8", "B4"]).rename("NDVI")
+        return ndvi.updateMask(clear).copyProperties(image, ["system:time_start", "system:index"])
+
+    def _load_live(
+        self,
+        parcel_ref: str,
+        *,
+        start: date,
+        end: date,
+        parcel_geometry: Mapping[str, Any] | None,
+    ) -> dict[str, Any]:
+        if parcel_geometry is None:
+            raise ValueError("parcel_geometry is required for live mode")
+        ee = self._load_gee()
+        geometry = self._geojson_geometry(parcel_geometry)
+        parcel = ee.Geometry(geometry)
+        collection = (
+            ee.ImageCollection(self.gee_collection_id)
+            .filterBounds(parcel)
+            .filterDate(start.isoformat(), (end + timedelta(days=1)).isoformat())
+            .filter(ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", self.cloud_percentage))
+        )
+        image_count = int(self._get_info(collection.size()) or 0)
+        metadata: dict[str, Any] = {
+            "collection": self.gee_collection_id,
+            "cloud_percentage_threshold": self.cloud_percentage,
+            "date_start": start.isoformat(),
+            "date_end": end.isoformat(),
+            "image_count": image_count,
+            "scale_m": self.scale_m,
+        }
+        if image_count == 0:
+            metadata.update({"empty_window": True, "valid_pixel_pct": 0.0})
+            return {
+                "schema_version": 2,
+                "parcel_ref": parcel_ref,
+                "source": self.live_source,
+                "coverage_metadata": metadata,
+                "observations": [
+                    {
+                        "window_start": start.isoformat(),
+                        "window_end": end.isoformat(),
+                        "composite_id": None,
+                        "mean_ndvi": None,
+                        "valid_pixel_pct": 0.0,
+                        "cloud_free_obs_count": 0,
+                        "feature_metadata": metadata,
+                    }
+                ],
+            }
+
+        composite = collection.map(self._cloud_mask).median()
+        reducer = ee.Reducer.mean()
+        ndvi_stats = (
+            self._get_info(
+                composite.reduceRegion(reducer=reducer, geometry=parcel, scale=self.scale_m, maxPixels=self.max_pixels)
+            )
+            or {}
+        )
+        valid_mask = composite.mask().rename("valid_pixel_fraction")
+        coverage_stats = (
+            self._get_info(
+                valid_mask.reduceRegion(reducer=reducer, geometry=parcel, scale=self.scale_m, maxPixels=self.max_pixels)
+            )
+            or {}
+        )
+        mean_ndvi = ndvi_stats.get("NDVI")
+        valid_fraction = coverage_stats.get("valid_pixel_fraction")
+        valid_pixel_pct = None if valid_fraction is None else round(float(valid_fraction) * 100, 2)
+        if valid_pixel_pct is not None:
+            valid_pixel_pct = max(0.0, min(100.0, valid_pixel_pct))
+        metadata.update(
+            {
+                "empty_window": False,
+                "valid_pixel_pct": valid_pixel_pct,
+            }
+        )
+        composite_id = hashlib.sha256(
+            f"{self.gee_collection_id}:{parcel_ref}:{start.isoformat()}:{end.isoformat()}".encode()
+        ).hexdigest()[:24]
+        return {
+            "schema_version": 2,
+            "parcel_ref": parcel_ref,
+            "source": self.live_source,
+            "coverage_metadata": metadata,
+            "observations": [
+                {
+                    "window_start": start.isoformat(),
+                    "window_end": end.isoformat(),
+                    "composite_id": composite_id,
+                    "mean_ndvi": mean_ndvi,
+                    "valid_pixel_pct": valid_pixel_pct,
+                    "cloud_free_obs_count": image_count,
+                    "feature_metadata": metadata,
+                }
+            ],
+        }
+
     def fetch(
         self,
         parcel_ref: str,
@@ -180,19 +341,30 @@ class FixtureReplayAdapter:
         start: date | None = None,
         end: date | None = None,
         mode: str = "fixture",
+        parcel_geometry: Mapping[str, Any] | None = None,
     ) -> AdapterResult:
-        if mode not in {"fixture", "replay"}:
-            raise ValueError("mode must be fixture or replay")
+        if mode not in {"fixture", "replay", "live"}:
+            raise ValueError("mode must be fixture, replay, or live")
         if start and end and start > end:
             raise ValueError("start must be on or before end")
-        object_key = self._object_key(parcel_ref, start, end)
+        if mode == "live" and (start is None or end is None):
+            raise ValueError("start and end are required for live mode")
+        object_key = self._object_key(parcel_ref, start, end, source=self.live_source if mode == "live" else None)
         try:
             payload = self.cache.get_json(object_key)
             cache_hit = True
         except CacheMiss:
             if mode == "replay":
                 raise
-            payload = self._load_fixture(parcel_ref, start, end)
+            if mode == "live":
+                payload = self._load_live(
+                    parcel_ref,
+                    start=start,
+                    end=end,
+                    parcel_geometry=parcel_geometry,  # type: ignore[arg-type]
+                )
+            else:
+                payload = self._load_fixture(parcel_ref, start, end)
             self.cache.put_json(object_key, payload)
             cache_hit = False
         observations = tuple(
@@ -204,6 +376,7 @@ class FixtureReplayAdapter:
             observations=observations,
             raw_object_key=object_key,
             cache_hit=cache_hit,
+            coverage_metadata=dict(payload.get("coverage_metadata") or {}),
         )
 
 
