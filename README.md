@@ -21,3 +21,4 @@ python -m app.gee_spike --geojson <one-authoritative-parcel.geojson> --project <
 The script records matching scene count and parcel NDVI reduction. It is a feasibility check, not production ingestion; inspect cloud masking, scale, geometry CRS and valid-pixel interpretation before using results. See docs/PLAN.md checklist.
 
 See AGENTS.md and docs for architecture, data contract, scoring and delivery plan.
+After migrations and demo seed, run docker compose exec api python -m app.cli ingest-observations --parcel-ref SYNTH-P-001. The command caches the raw JSON in MinIO and upserts derived observations into PostGIS. Re-running it is safe; --mode replay requires the MinIO object and never reads the fixture file.

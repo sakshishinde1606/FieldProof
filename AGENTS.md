@@ -16,3 +16,4 @@ Install Python dependencies with python -m pip install -e "backend[dev]". Planne
 
 ## Scope
 One region, crop and season. Proposed wheat in Ludhiana, Punjab, rabi 2024–25 pending the Day 1 imagery spike. Target 40–60 parcels and 100–150 synthetic claims. Excludes real claimant data, PMFBY integration, nationwide coverage, multiple crops/regions, deep-learning classification, Kubernetes and mobile apps.
+Day 5 ingestion command: docker compose exec api python -m app.cli ingest-observations --parcel-ref SYNTH-P-001 reads a deterministic fixture, caches the raw response in MinIO, and upserts observations by parcel, window, and source. Use --mode replay to require a cached response.

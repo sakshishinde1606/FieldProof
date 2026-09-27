@@ -3,7 +3,7 @@
 One developer, 25–30 focused hours/week, five workdays/week. Scope: one region/crop/season, 40–60 parcels, 100–150 synthetic claims. Proposed wheat in Ludhiana, Punjab, rabi 2024–25 awaits imagery verification. Feature freeze at end of Day 17.
 
 ## Current status (Week 1)
-Planning docs, Compose services (including MinIO evidence-bucket initialization and API health check), backend image ignore rules, FastAPI/JWT skeleton, SQLAlchemy schema, Alembic initial migration, deterministic synthetic seed/import commands, initial scoring YAML and one-parcel GEE spike script are scaffolded. The GEE spike has not run: authoritative parcel GeoJSON and Earth Engine project/auth are still needed. Synthetic seed geometries are illustrative only and are not suitable GEE inputs. Two security unit tests pass; Ruff lint/format and offline Alembic SQL generation pass. Docker is unavailable in this environment, so Compose validation, image builds, and container-backed migration/seed validation remain pending.
+Planning docs, Compose services (including MinIO evidence-bucket initialization and API health check), backend image ignore rules, FastAPI/JWT skeleton, SQLAlchemy schema, Alembic initial migration, deterministic synthetic seed/import commands, Day 5 fixture/replay adapter with MinIO raw cache and observation upsert, initial scoring YAML and one-parcel GEE spike script are scaffolded. The GEE spike has not run: authoritative parcel GeoJSON and Earth Engine project/auth are still needed. Synthetic seed geometries are illustrative only and are not suitable GEE inputs. Six backend unit tests pass; Ruff lint/format and offline Alembic SQL generation pass. Docker is unavailable in this environment, so Compose validation, image builds, and container-backed migration/seed validation remain pending. The fixture path is covered with an in-memory cache test; live MinIO and PostGIS execution remain untested.
 
 | Day | Work | Exit criterion |
 |---|---|---|
@@ -11,7 +11,7 @@ Planning docs, Compose services (including MinIO evidence-bucket initialization 
 | 2 | Repo, Compose, config and health | DB/PostGIS, Redis, MinIO with evidence bucket, API health, worker and scheduler start; web service awaits frontend scaffolding |
 | 3 | Models, migration, GeoJSON validation | Migration and parcel import work |
 | 4 | JWT roles, synthetic seed and API | Permissions work; no PII |
-| 5 | Fixture/replay adapter, MinIO cache, observation upsert | One command stores fixture observations |
+| 5 | Fixture/replay adapter, MinIO cache, observation upsert | ingest-observations stores fixture raw JSON in MinIO and upserts PostGIS observations; reruns are idempotent |
 | 6 | Real GEE filter, mask, NDVI composite | One parcel fetched with coverage metadata |
 | 7 | reduceRegions batch, CRS/scale, retry/idempotency | Batch cached and persisted |
 | 8 | Claim queue/detail API | Seeded evidence response works |
@@ -60,3 +60,4 @@ Weather corroboration, review analytics, dynamic NDVI raster/time slider, Sentin
 - Scenario metrics measure synthetic scenarios, not real-world fraud accuracy.
 - Keep PDF/storage simple; optional items are first cuts under time pressure.
 - Set token lifetime, password policy, export/retention limits and analyst job permissions before implementation.
+Day 5 implementation status: the fixture/replay adapter, MinIO raw cache, and PostGIS observation upsert are implemented. The fixture path is covered by unit tests; live MinIO and PostGIS execution remain untested because Docker is unavailable.

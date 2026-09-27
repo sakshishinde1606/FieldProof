@@ -40,3 +40,4 @@ flowchart LR
 ```
 
 The dashboard only reads persisted data. It never waits on a live Earth Engine request during normal use. The Week 1 seed creates 40 illustrative synthetic parcel shapes and 100 synthetic claims; those shapes are not authoritative and must not be sent to GEE.
+The Day 5 fixture/replay adapter writes canonical raw JSON responses under gee/raw/<source>/<parcel>/<window>.json in MinIO. Fixture mode populates a missing object from data/fixtures/gee/parcel-observations.json; replay mode reads only the cached object and fails on a cache miss. Parsed observations are upserted into PostGIS using the existing parcel/window/source unique key, so rerunning a batch updates the same rows without duplicates. The dashboard and normal API path consume stored observations and never call GEE.

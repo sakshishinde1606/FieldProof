@@ -12,9 +12,19 @@ from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.session import SessionLocal
 from app.models import Claim, Parcel, User
+from app.services.observation_ingestion import FixtureReplayAdapter, MinioRawResponseCache, upsert_observations
 
 SEASON = "rabi-2024-25"
 DISTRICT = "Ludhiana"
+
+
+def default_fixture_path() -> Path:
+    candidates = (
+        Path("/data/fixtures/gee/parcel-observations.json"),
+        Path("data/fixtures/gee/parcel-observations.json"),
+        Path("../data/fixtures/gee/parcel-observations.json"),
+    )
+    return next((path for path in candidates if path.exists()), candidates[1])
 
 
 def seed_demo() -> None:
@@ -120,17 +130,50 @@ def import_geojson(path: Path) -> None:
     print(f"Imported {imported} parcels from {path}")
 
 
+def ingest_observations(parcel_ref: str, fixture_path: Path, mode: str, start: date | None, end: date | None) -> None:
+    settings = get_settings()
+    cache = MinioRawResponseCache.from_settings(settings)
+    adapter = FixtureReplayAdapter(fixture_path, cache)
+    with SessionLocal.begin() as db:
+        parcel = db.scalar(select(Parcel).where(Parcel.parcel_ref == parcel_ref))
+        if parcel is None:
+            raise ValueError(f"Unknown parcel reference: {parcel_ref}")
+        result = adapter.fetch(parcel_ref, start=start, end=end, mode=mode)
+        count = upsert_observations(db, parcel.id, result)
+    print(
+        json.dumps(
+            {
+                "parcel_ref": parcel_ref,
+                "observations_upserted": count,
+                "raw_object_key": result.raw_object_key,
+                "cache_hit": result.cache_hit,
+                "mode": mode,
+            }
+        )
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="fieldproof")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("seed-demo", help="Create deterministic synthetic demo users, parcels and claims")
     importer = commands.add_parser("import-geojson", help="Import validated parcel GeoJSON")
     importer.add_argument("path", type=Path)
+    observations = commands.add_parser(
+        "ingest-observations", help="Cache fixture/replay observations in MinIO and upsert PostGIS rows"
+    )
+    observations.add_argument("--parcel-ref", default="SYNTH-P-001")
+    observations.add_argument("--fixture", type=Path, default=default_fixture_path())
+    observations.add_argument("--mode", choices=("fixture", "replay"), default="fixture")
+    observations.add_argument("--start", type=date.fromisoformat)
+    observations.add_argument("--end", type=date.fromisoformat)
     args = parser.parse_args()
     if args.command == "seed-demo":
         seed_demo()
     elif args.command == "import-geojson":
         import_geojson(args.path)
+    elif args.command == "ingest-observations":
+        ingest_observations(args.parcel_ref, args.fixture, args.mode, args.start, args.end)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "parcel_ref": "SYNTH-P-001",
+  "source": "sentinel2_fixture",
+  "observations": [
+    {
+      "window_start": "2024-11-01",
+      "window_end": "2024-11-30",
+      "composite_id": "fixture-2024-11",
+      "mean_ndvi": 0.72,
+      "valid_pixel_pct": 98.4,
+      "cloud_free_obs_count": 4,
+      "feature_metadata": {"fixture": true, "scale_m": 10}
+    },
+    {
+      "window_start": "2024-12-01",
+      "window_end": "2024-12-31",
+      "composite_id": "fixture-2024-12",
+      "mean_ndvi": 0.68,
+      "valid_pixel_pct": 94.1,
+      "cloud_free_obs_count": 3,
+      "feature_metadata": {"fixture": true, "scale_m": 10}
+    },
+    {
+      "window_start": "2025-01-01",
+      "window_end": "2025-01-31",
+      "composite_id": "fixture-2025-01",
+      "mean_ndvi": 0.31,
+      "valid_pixel_pct": 91.7,
+      "cloud_free_obs_count": 3,
+      "feature_metadata": {"fixture": true, "scale_m": 10}
+    }
+  ]
+}
