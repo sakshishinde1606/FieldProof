@@ -4,6 +4,7 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
+*.egg-info/
 backend/.earthengine/
 gee-spike-result.json
 node_modules/

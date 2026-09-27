@@ -69,6 +69,8 @@ class Claim(Base):
     claimed_area_ha: Mapped[float] = mapped_column(Numeric(12, 4))
     claimed_loss_pct: Mapped[float] = mapped_column(Numeric(5, 2))
     status: Mapped[str] = mapped_column(String(24), default="submitted")
+    source_ref: Mapped[str | None] = mapped_column(String(160))
+    metadata_json: Mapped[dict] = mapped_column("metadata", JSONB, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -78,6 +80,7 @@ class Claim(Base):
         CheckConstraint("claimed_loss_pct BETWEEN 0 AND 100", name="ck_claims_loss_range"),
         CheckConstraint("status IN ('submitted','under_review','closed','withdrawn')", name="ck_claims_status"),
         Index("ix_claims_status_claim_date", "status", "claim_date"),
+        Index("ix_claims_parcel_loss_date", "parcel_id", "loss_date"),
     )
 
 
@@ -88,6 +91,7 @@ class Observation(Base):
     window_start: Mapped[date] = mapped_column(Date)
     window_end: Mapped[date] = mapped_column(Date)
     source: Mapped[str] = mapped_column(String(40))
+    composite_id: Mapped[str | None] = mapped_column(String(160))
     mean_ndvi: Mapped[float | None] = mapped_column(Numeric(6, 5))
     valid_pixel_pct: Mapped[float | None] = mapped_column(Numeric(5, 2))
     cloud_free_obs_count: Mapped[int] = mapped_column(Integer, default=0)

@@ -1,0 +1,34 @@
+version: "2024-25.1"
+score_range: [0, 100]
+risk_bands:
+  low: [0, 24.99]
+  medium: [25, 49.99]
+  high: [50, 74.99]
+  critical: [75, 100]
+minimums:
+  valid_pixel_pct: 50
+  neighborhood_cohort: 8
+  isolation_forest_cohort: 30
+weights:
+  claim_integrity: 0.25
+  canopy_loss_mismatch: 0.25
+  loss_persistence: 0.17
+  neighborhood_anomaly: 0.15
+  observation_quality_and_ml: 0.18
+isolation_forest:
+  enabled: true
+  max_total_weight: 0.18
+  contamination: 0.05
+  random_state: 2025
+  features: [ndvi_drop, recovery_rate, neighborhood_residual, area_ratio]
+windows:
+  baseline_days: 45
+  post_loss_days: 60
+rules:
+  area_mismatch_ratio: 1.15
+  duplicate_overlap_threshold: 0.80
+  meaningful_ndvi_drop: 0.20
+missing_data:
+  available_weight_renormalize: true
+  minimum_available_weight: 0.50
+  confidence_cap_when_insufficient: 30
