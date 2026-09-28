@@ -1,9 +1,16 @@
+import type { MultiPolygon, Polygon } from "geojson";
+
 export const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 export type TokenResponse = { access_token: string; token_type: string; expires_in: number };
 export type User = { id: string; email: string; role: "analyst" | "admin" };
 export type QueueAssessment = { id: string; score: number; risk_band: string; confidence: number; scoring_version: string; assessed_at: string };
 export type ClaimQueueItem = { id: string; policy_ref: string; parcel_id: string; district: string; claimed_crop: string; loss_date: string; claim_date: string; status: string; latest_assessment: QueueAssessment | null };
 export type ClaimQueueResponse = { items: ClaimQueueItem[]; next_cursor: string | null };
+export type Claim = { id: string; policy_ref: string; parcel_id: string; claimed_crop: string; loss_date: string; claim_date: string; claimed_area_ha: number; claimed_loss_pct: number; status: string; source_ref: string | null };
+export type ParcelEvidence = { id: string; parcel_ref: string; geometry: Polygon | MultiPolygon; area_ha: number; district: string; crop: string; season: string };
+export type Assessment = { id: string; assessed_at: string; score: number; risk_band: string; confidence: number; component_scores: Record<string, unknown>; flags: unknown[]; feature_values: Record<string, unknown>; missing_inputs: unknown[]; scoring_version: string; input_hash: string };
+export type Observation = { id: string; window_start: string; window_end: string; source: string; composite_id: string | null; mean_ndvi: number | null; valid_pixel_pct: number | null; cloud_free_obs_count: number; coverage_metadata: Record<string, unknown> };
+export type ClaimDetailResponse = { claim: Claim; parcel: ParcelEvidence; assessment: Assessment | null; observations: Observation[]; disclaimer: string };
 
 export class ApiError extends Error {
   status: number;
@@ -37,4 +44,9 @@ export async function getClaims(token: string, filters: ClaimFilters): Promise<C
   if (filters.cursor) params.set("cursor", filters.cursor);
   const response = await fetch(API_BASE + "/claims?" + params.toString(), { headers: { Authorization: "Bearer " + token } });
   return parseResponse<ClaimQueueResponse>(response);
+}
+
+export async function getClaim(token: string, claimId: string): Promise<ClaimDetailResponse> {
+  const response = await fetch(API_BASE + "/claims/" + claimId, { headers: { Authorization: "Bearer " + token } });
+  return parseResponse<ClaimDetailResponse>(response);
 }

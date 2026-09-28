@@ -1,0 +1,28 @@
+﻿import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ApiError, getClaim } from "../api";
+import { useAuth } from "../auth";
+import { ParcelMap } from "../components/ParcelMap";
+import { NdviTimeline } from "../components/NdviTimeline";
+
+function formatDate(value: string) { return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(value + "T00:00:00")); }
+function formatNumber(value: number, suffix = "") { return value.toLocaleString("en-IN", { maximumFractionDigits: 1 }) + suffix; }
+function riskClass(riskBand: string) { return ({ critical: "bg-red-100 text-red-800", high: "bg-orange-100 text-orange-800", medium: "bg-amber-100 text-amber-800", low: "bg-emerald-100 text-emerald-800" } as Record<string, string>)[riskBand] ?? "bg-slate-100 text-slate-700"; }
+
+export function ClaimDetailPage() {
+  const navigate = useNavigate();
+  const { claimId } = useParams<{ claimId: string }>();
+  const { token, user, signOut } = useAuth();
+  const query = useQuery({ queryKey: ["claim", claimId], queryFn: () => getClaim(token as string, claimId as string), enabled: Boolean(token && claimId) });
+  useEffect(() => { if (query.error instanceof ApiError && query.error.status === 401) { signOut(); navigate("/login", { replace: true }); } }, [navigate, query.error, signOut]);
+
+  return <div className="min-h-screen bg-paper text-ink"><header className="border-b border-slate-200 bg-white"><div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5"><div><p className="text-xs font-bold uppercase tracking-[0.25em] text-navy">FieldProof</p><h1 className="mt-1 text-xl font-semibold">Claim evidence</h1></div><div className="flex items-center gap-4 text-sm"><span className="hidden text-slate-500 sm:inline">{user?.email}</span><button className="rounded-lg border border-slate-300 px-3 py-2 font-medium hover:bg-slate-50" onClick={signOut}>Sign out</button></div></div></header>
+    <main className="mx-auto max-w-7xl px-6 py-8"><Link className="text-sm font-semibold text-navy hover:underline" to="/claims">← Back to claim queue</Link>
+      {query.isPending ? <div className="mt-8 rounded-2xl border border-slate-200 bg-white px-6 py-16 text-center text-slate-500">Loading claim evidence…</div> : query.isError ? <div className="mt-8 rounded-2xl border border-red-200 bg-red-50 px-6 py-16 text-center text-red-700" role="alert">{query.error.message}</div> : query.data ? <><div className="mt-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-sm font-semibold uppercase tracking-wide text-slate-500">{query.data.claim.policy_ref}</p><h2 className="mt-1 text-3xl font-semibold">Stored claim evidence</h2><p className="mt-2 text-sm text-slate-500">Ranking for analyst review; not proof of fraud.</p></div><span className="rounded-full bg-slate-100 px-3 py-1.5 text-sm font-medium capitalize text-slate-700">{query.data.claim.status.replace("_", " ")}</span></div>
+        <div className="mt-6 grid gap-6 lg:grid-cols-[0.8fr_1.2fr]"><section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><h3 className="text-lg font-semibold">Claim summary</h3><dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5 text-sm"><div><dt className="text-slate-500">Crop</dt><dd className="mt-1 font-medium capitalize">{query.data.claim.claimed_crop}</dd></div><div><dt className="text-slate-500">District</dt><dd className="mt-1 font-medium">{query.data.parcel.district}</dd></div><div><dt className="text-slate-500">Loss date</dt><dd className="mt-1 font-medium">{formatDate(query.data.claim.loss_date)}</dd></div><div><dt className="text-slate-500">Claim date</dt><dd className="mt-1 font-medium">{formatDate(query.data.claim.claim_date)}</dd></div><div><dt className="text-slate-500">Claimed area</dt><dd className="mt-1 font-medium">{formatNumber(query.data.claim.claimed_area_ha, " ha")}</dd></div><div><dt className="text-slate-500">Claimed loss</dt><dd className="mt-1 font-medium">{formatNumber(query.data.claim.claimed_loss_pct, "%")}</dd></div><div><dt className="text-slate-500">Parcel reference</dt><dd className="mt-1 font-medium">{query.data.parcel.parcel_ref}</dd></div><div><dt className="text-slate-500">Season</dt><dd className="mt-1 font-medium">{query.data.parcel.season}</dd></div></dl>{query.data.assessment && <div className="mt-8 border-t border-slate-200 pt-5"><h3 className="text-lg font-semibold">Latest ranking</h3><div className="mt-4 flex items-center gap-3"><span className="text-3xl font-semibold">{query.data.assessment.score.toFixed(1)}</span><span className={"rounded-full px-2.5 py-1 text-xs font-semibold capitalize " + riskClass(query.data.assessment.risk_band)}>{query.data.assessment.risk_band}</span></div><p className="mt-2 text-sm text-slate-500">Confidence {query.data.assessment.confidence.toFixed(1)}%</p></div>}</section>
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div className="border-b border-slate-200 px-6 py-4"><h3 className="text-lg font-semibold">Parcel location</h3><p className="mt-1 text-sm text-slate-500">Stored GeoJSON rendered from the claim response.</p></div><ParcelMap parcel={query.data.parcel} /><p className="border-t border-slate-200 px-6 py-3 text-xs text-slate-500">Synthetic parcel shapes are illustrative and support the demo workflow.</p></section>
+        </div><NdviTimeline observations={query.data.observations} lossDate={query.data.claim.loss_date} /></> : null}
+    </main></div>;
+}
+
