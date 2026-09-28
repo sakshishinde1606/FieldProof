@@ -28,6 +28,14 @@ rules:
   area_mismatch_ratio: 1.15
   duplicate_overlap_threshold: 0.80
   meaningful_ndvi_drop: 0.20
+  duplicate_loss_window_days: 14
+  severe_claimed_loss_pct: 60
+  minimum_observation_count: 2
+  chronology_grace_days: 0
+  points:
+    area_mismatch: 55
+    chronology: 45
+    nearby_duplicate: 35
 missing_data:
   available_weight_renormalize: true
   minimum_available_weight: 0.50

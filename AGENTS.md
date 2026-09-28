@@ -22,3 +22,5 @@ Day 7 batch ingestion uses one deterministic idempotency key for parcel refs, da
 Day 8 claim reads use GET /api/v1/claims and GET /api/v1/claims/{claim_id}. Analyst and admin roles can read. The queue filters by claim status and latest assessment risk band and sorts by latest assessment score descending. Claim detail returns stored claim, parcel GeoJSON, observations with persisted coverage metadata, and the latest assessment flags; it never calls live GEE.
 
 The frontend lives in frontend/ and uses Vite for local development (npm install, npm run dev) with /api proxied to the API. The Compose web service builds the frontend and serves the single page app through nginx, proxying /api/ to the API service on port 3000.
+
+Scoring rules live in `backend/app/scoring_v1.yaml` and are evaluated by the pure deterministic service in `backend/app/services/scoring.py`. Persist each result with its scoring version, configuration hash and canonical input hash. Missing or low-quality observations reduce confidence and make affected components unavailable; they must never be treated as zero risk.

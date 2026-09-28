@@ -50,6 +50,11 @@ rules:
   area_mismatch_ratio: 1.15
   duplicate_overlap_threshold: 0.80
   meaningful_ndvi_drop: 0.20
+  duplicate_loss_window_days: 14
+  severe_claimed_loss_pct: 60
+  minimum_observation_count: 2
+  chronology_grace_days: 0
+  points: {area_mismatch: 55, chronology: 45, nearby_duplicate: 35}
 missing_data:
   available_weight_renormalize: true
   minimum_available_weight: 0.50
@@ -57,3 +62,8 @@ missing_data:
 ```
 
 Values are illustrative pending scenario tuning. Validate keys/ranges, weight sum, band bounds, immutable versioning and anomaly cap. Store exact config version/hash on each assessment.
+
+## Day 12 implemented rules
+The first deterministic scorer implements the claim-integrity and canopy-loss components. Integrity flags cover claimed area above the parcel tolerance, a claim date earlier than the loss date, and another claim on the same parcel within the configured date window. The duplicate signal is explicitly described as a review signal. Canopy mismatch compares the mean NDVI of quality-qualified observations before and after the reported loss date; a substantial claimed loss with a decline below the configured threshold creates an explainable flag. Each flag stores its feature values, YAML threshold, and plain-language explanation.
+
+Only available component weights enter the normalized score. Low coverage or missing baseline/post-loss observations make canopy scoring unavailable and lower confidence; they do not create a risk contribution. Configuration and canonical input snapshots receive SHA-256 hashes. The remaining planned components are not implemented in this slice.

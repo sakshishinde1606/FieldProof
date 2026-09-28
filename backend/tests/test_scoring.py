@@ -1,0 +1,69 @@
+from datetime import date
+
+from app.services.scoring import load_scoring_config, score_claim
+
+
+def example_inputs():
+    claim = {
+        "id": "claim-1",
+        "loss_date": date(2025, 1, 15),
+        "claim_date": date(2025, 1, 20),
+        "claimed_area_ha": 3.5,
+        "claimed_loss_pct": 80.0,
+    }
+    parcel = {"id": "parcel-1", "area_ha": 4.0}
+    observations = [
+        {
+            "id": "before",
+            "window_start": date(2024, 12, 1),
+            "window_end": date(2024, 12, 31),
+            "mean_ndvi": 0.72,
+            "valid_pixel_pct": 90.0,
+        },
+        {
+            "id": "after",
+            "window_start": date(2025, 2, 1),
+            "window_end": date(2025, 2, 28),
+            "mean_ndvi": 0.70,
+            "valid_pixel_pct": 92.0,
+        },
+    ]
+    return claim, parcel, observations
+
+
+def test_scoring_flags_are_yaml_driven_explainable_and_deterministic():
+    claim, parcel, observations = example_inputs()
+    config = load_scoring_config()
+    claim["claimed_area_ha"] = 5.0
+    result = score_claim(claim, parcel, observations, config=config)
+    replay = score_claim(claim, parcel, observations, config=config)
+
+    assert result == replay
+    codes = {flag["code"] for flag in result.flags}
+    assert codes == {"claimed_area_exceeds_parcel", "canopy_loss_not_observed"}
+    assert all(
+        flag["feature_values"] and flag["threshold"] is not None and flag["explanation"] for flag in result.flags
+    )
+    assert result.scoring_version == config["version"]
+    assert len(result.config_hash) == len(result.input_hash) == 64
+
+
+def test_missing_low_coverage_observations_reduce_confidence_without_increasing_risk():
+    claim, parcel, observations = example_inputs()
+    full = score_claim(claim, parcel, observations)
+    sparse = score_claim(claim, parcel, [{**observations[0], "valid_pixel_pct": 10.0}])
+
+    assert sparse.missing_inputs
+    assert sparse.confidence < full.confidence
+    assert sparse.score <= full.score
+    assert "canopy_loss_mismatch" not in sparse.component_scores
+
+
+def test_duplicate_claim_is_only_a_review_signal():
+    claim, parcel, observations = example_inputs()
+    duplicate = {"id": "claim-2", "loss_date": date(2025, 1, 18)}
+    result = score_claim(claim, parcel, observations, duplicate_claims=[duplicate])
+
+    flag = next(flag for flag in result.flags if flag["code"] == "nearby_same_parcel_claim")
+    assert "may reflect a valid separate claim" in flag["explanation"]
+    assert flag["threshold"] == 14

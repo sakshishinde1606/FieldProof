@@ -68,3 +68,4 @@ Day 9 implementation status: a React/TypeScript/Vite/Tailwind frontend provides 
 
 Day 10 implementation status: the frontend now links queue items to a protected claim detail route, renders stored parcel GeoJSON in MapLibre, and keeps map data sourced from the API response.
 Day 11 implementation status: claim detail renders the persisted NDVI observation series, loss-date marker, valid-pixel coverage and clear-image counts without live GEE calls.
+Day 12 implementation status: a deterministic YAML-driven scorer evaluates claim integrity and canopy-loss mismatch. Flags store their input values, configured threshold and explanation; missing or low-coverage observations reduce confidence and remove the unavailable component from scoring.
