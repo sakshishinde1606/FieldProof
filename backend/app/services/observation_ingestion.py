@@ -4,19 +4,20 @@ import hashlib
 import io
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
 from minio import Minio
 from minio.error import S3Error
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.models import Observation
+from app.models import JobRun, Observation
 
 
 class CacheMiss(LookupError):
@@ -96,6 +97,42 @@ class AdapterResult:
     coverage_metadata: dict[str, Any] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class BatchParcelInput:
+    parcel_id: Any
+    parcel_ref: str
+    geometry: Mapping[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class BatchParcelResult:
+    parcel_ref: str
+    observations: tuple[ObservationPayload, ...]
+    coverage_metadata: dict[str, Any]
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class BatchAdapterResult:
+    source: str
+    parcel_results: tuple[BatchParcelResult, ...]
+    raw_object_key: str
+    cache_hit: bool
+    coverage_metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class BatchIngestionResult:
+    job_type: str
+    idempotency_key: str
+    status: str
+    raw_object_key: str | None
+    observations_upserted: int
+    failed_parcels: tuple[dict[str, str], ...]
+    cache_hit: bool
+    idempotent_replay: bool = False
+
+
 def _optional_float(value: Any, field: str, lower: float, upper: float | None = None) -> float | None:
     if value is None:
         return None
@@ -153,6 +190,7 @@ class FixtureReplayAdapter:
         gee_project: str | None = None,
         cloud_percentage: int = 80,
         scale_m: int = 10,
+        crs: str = "EPSG:4326",
         max_pixels: int = 1_000_000_000,
     ) -> None:
         self.fixture_path = fixture_path
@@ -164,10 +202,13 @@ class FixtureReplayAdapter:
             raise ValueError("cloud_percentage must be between 0 and 100")
         if scale_m <= 0:
             raise ValueError("scale_m must be positive")
+        if not crs:
+            raise ValueError("crs must be non-empty")
         if max_pixels <= 0:
             raise ValueError("max_pixels must be positive")
         self.cloud_percentage = cloud_percentage
         self.scale_m = scale_m
+        self.crs = crs
         self.max_pixels = max_pixels
         self._gee_initialized = False
 
@@ -180,14 +221,20 @@ class FixtureReplayAdapter:
     def _load_fixture(self, parcel_ref: str, start: date | None, end: date | None) -> dict[str, Any]:
         fixture_bytes = self.fixture_path.read_bytes()
         payload = json.loads(fixture_bytes.decode("utf-8"))
-        if payload.get("parcel_ref") != parcel_ref:
+        parcel_payload = payload
+        if isinstance(payload.get("parcels"), dict):
+            parcel_payload = payload["parcels"].get(parcel_ref)
+            if not isinstance(parcel_payload, dict):
+                raise TypeError(f"Fixture has no parcel {parcel_ref}")
+        elif payload.get("parcel_ref") != parcel_ref:
             raise ValueError(f"Fixture parcel_ref does not match {parcel_ref}")
-        observations = payload.get("observations")
+        observations = parcel_payload.get("observations")
         if not isinstance(observations, list) or not observations:
             raise ValueError("Fixture must contain a non-empty observations list")
+        source = str(parcel_payload.get("source") or payload.get("source") or self.source)
         selected: list[dict[str, Any]] = []
         for raw in observations:
-            parsed = _parse_observation(raw, str(payload.get("source") or self.source))
+            parsed = _parse_observation(raw, source)
             if start and parsed.window_end < start:
                 continue
             if end and parsed.window_start > end:
@@ -198,9 +245,63 @@ class FixtureReplayAdapter:
         return {
             "schema_version": int(payload.get("schema_version", 1)),
             "parcel_ref": parcel_ref,
-            "source": str(payload.get("source") or self.source),
+            "source": source,
             "observations": selected,
             "fixture_sha256": hashlib.sha256(fixture_bytes).hexdigest(),
+        }
+
+    def batch_idempotency_key(
+        self,
+        parcels: Sequence[BatchParcelInput],
+        *,
+        start: date,
+        end: date,
+        mode: str,
+    ) -> str:
+        source = self.live_source if mode == "live" else self.source
+        refs = ",".join(sorted(parcel.parcel_ref for parcel in parcels))
+        material = "|".join(
+            (
+                source,
+                refs,
+                start.isoformat(),
+                end.isoformat(),
+                str(self.cloud_percentage),
+                str(self.scale_m),
+                self.crs,
+            )
+        )
+        return hashlib.sha256(material.encode()).hexdigest()
+
+    def _batch_object_key(
+        self, parcels: Sequence[BatchParcelInput], *, start: date, end: date, mode: str
+    ) -> tuple[str, str]:
+        source = self.live_source if mode == "live" else self.source
+        key = self.batch_idempotency_key(parcels, start=start, end=end, mode=mode)
+        return f"gee/raw/{_safe_component(source)}/batch/{key}.json", key
+
+    def _load_fixture_batch(self, parcels: Sequence[BatchParcelInput], *, start: date, end: date) -> dict[str, Any]:
+        entries: list[dict[str, Any]] = []
+        source = self.source
+        for parcel in parcels:
+            try:
+                payload = self._load_fixture(parcel.parcel_ref, start, end)
+            except Exception as exc:  # noqa: BLE001 - a bad parcel must be isolated from the batch
+                entries.append({"parcel_ref": parcel.parcel_ref, "observations": [], "error": str(exc)})
+                continue
+            source = str(payload.get("source") or source)
+            entries.append(
+                {
+                    "parcel_ref": parcel.parcel_ref,
+                    "observations": payload["observations"],
+                    "coverage_metadata": dict(payload.get("coverage_metadata") or {}),
+                }
+            )
+        return {
+            "schema_version": 2,
+            "source": source,
+            "parcels": entries,
+            "coverage_metadata": {"mode": "fixture", "parcel_count": len(parcels)},
         }
 
     def _load_gee(self) -> Any:
@@ -334,6 +435,241 @@ class FixtureReplayAdapter:
             ],
         }
 
+    def _load_live_batch(
+        self,
+        parcels: Sequence[BatchParcelInput],
+        *,
+        start: date,
+        end: date,
+        max_attempts: int,
+        batch_key: str,
+    ) -> dict[str, Any]:
+        ee = self._load_gee()
+        valid_parcels: list[tuple[BatchParcelInput, Any]] = []
+        entries: dict[str, dict[str, Any]] = {}
+        for parcel in parcels:
+            try:
+                if parcel.geometry is None:
+                    raise ValueError("parcel geometry is required for live mode")
+                geometry = self._geojson_geometry(parcel.geometry)
+                valid_parcels.append((parcel, ee.Geometry(geometry)))
+            except Exception as exc:  # noqa: BLE001 - a bad geometry must be isolated from the batch
+                entries[parcel.parcel_ref] = {
+                    "parcel_ref": parcel.parcel_ref,
+                    "observations": [],
+                    "error": str(exc),
+                }
+        if not valid_parcels:
+            return {
+                "schema_version": 2,
+                "source": self.live_source,
+                "parcels": list(entries.values()),
+                "coverage_metadata": {"mode": "live", "parcel_count": len(parcels), "batch_idempotency_key": batch_key},
+            }
+
+        feature_list = [ee.Feature(geometry, {"parcel_ref": parcel.parcel_ref}) for parcel, geometry in valid_parcels]
+        feature_collection = ee.FeatureCollection(feature_list)
+        region = feature_collection.geometry()
+        collection = (
+            ee.ImageCollection(self.gee_collection_id)
+            .filterBounds(region)
+            .filterDate(start.isoformat(), (end + timedelta(days=1)).isoformat())
+            .filter(ee.Filter.lt("CLOUDY_PIXEL_PERCENTAGE", self.cloud_percentage))
+        )
+        image_count = int(self._get_info(collection.size()) or 0)
+        metadata: dict[str, Any] = {
+            "collection": self.gee_collection_id,
+            "cloud_percentage_threshold": self.cloud_percentage,
+            "date_start": start.isoformat(),
+            "date_end": end.isoformat(),
+            "image_count": image_count,
+            "scale_m": self.scale_m,
+            "crs": self.crs,
+            "batch_idempotency_key": batch_key,
+        }
+        if image_count == 0:
+            for parcel, _ in valid_parcels:
+                entries[parcel.parcel_ref] = {
+                    "parcel_ref": parcel.parcel_ref,
+                    "coverage_metadata": {**metadata, "empty_window": True, "valid_pixel_pct": 0.0},
+                    "observations": [
+                        {
+                            "window_start": start.isoformat(),
+                            "window_end": end.isoformat(),
+                            "composite_id": None,
+                            "mean_ndvi": None,
+                            "valid_pixel_pct": 0.0,
+                            "cloud_free_obs_count": 0,
+                            "feature_metadata": {**metadata, "empty_window": True, "valid_pixel_pct": 0.0},
+                        }
+                    ],
+                }
+            return {
+                "schema_version": 2,
+                "source": self.live_source,
+                "parcels": list(entries.values()),
+                "coverage_metadata": metadata,
+            }
+
+        last_error: Exception | None = None
+        reduced_info: dict[str, Any] | None = None
+        for attempt in range(1, max_attempts + 1):
+            try:
+                composite = collection.map(self._cloud_mask).median()
+                valid_mask = composite.mask().rename("valid_pixel_fraction")
+                reduced_info = (
+                    self._get_info(
+                        composite.addBands(valid_mask).reduceRegions(
+                            collection=feature_collection,
+                            reducer=ee.Reducer.mean(),
+                            scale=self.scale_m,
+                            crs=self.crs,
+                            maxPixelsPerRegion=self.max_pixels,
+                        )
+                    )
+                    or {}
+                )
+                metadata["attempt_count"] = attempt
+                break
+            except Exception as exc:  # noqa: BLE001 - retry transient Earth Engine failures
+                last_error = exc
+                if attempt == max_attempts:
+                    metadata["attempt_count"] = attempt
+        if reduced_info is None:
+            for parcel, _ in valid_parcels:
+                entries[parcel.parcel_ref] = {
+                    "parcel_ref": parcel.parcel_ref,
+                    "observations": [],
+                    "error": f"reduceRegions failed after {max_attempts} attempts: {last_error}",
+                }
+            return {
+                "schema_version": 2,
+                "source": self.live_source,
+                "parcels": list(entries.values()),
+                "coverage_metadata": metadata,
+            }
+
+        properties_by_ref: dict[str, dict[str, Any]] = {}
+        for feature in reduced_info.get("features", []):
+            properties = dict(feature.get("properties") or {})
+            parcel_ref = properties.get("parcel_ref")
+            if parcel_ref:
+                properties_by_ref[str(parcel_ref)] = properties
+        for parcel, _ in valid_parcels:
+            properties = properties_by_ref.get(parcel.parcel_ref)
+            if properties is None:
+                entries[parcel.parcel_ref] = {
+                    "parcel_ref": parcel.parcel_ref,
+                    "observations": [],
+                    "error": "reduceRegions returned no feature for parcel",
+                }
+                continue
+            mean_ndvi = properties.get("NDVI")
+            valid_fraction = properties.get("valid_pixel_fraction")
+            valid_pixel_pct = None if valid_fraction is None else round(float(valid_fraction) * 100, 2)
+            if valid_pixel_pct is not None:
+                valid_pixel_pct = max(0.0, min(100.0, valid_pixel_pct))
+            parcel_metadata = {
+                **metadata,
+                "empty_window": False,
+                "valid_pixel_pct": valid_pixel_pct,
+            }
+            composite_id = hashlib.sha256(
+                f"{self.gee_collection_id}:{parcel.parcel_ref}:{start.isoformat()}:{end.isoformat()}".encode()
+            ).hexdigest()[:24]
+            entries[parcel.parcel_ref] = {
+                "parcel_ref": parcel.parcel_ref,
+                "coverage_metadata": parcel_metadata,
+                "observations": [
+                    {
+                        "window_start": start.isoformat(),
+                        "window_end": end.isoformat(),
+                        "composite_id": composite_id,
+                        "mean_ndvi": mean_ndvi,
+                        "valid_pixel_pct": valid_pixel_pct,
+                        "cloud_free_obs_count": image_count,
+                        "feature_metadata": parcel_metadata,
+                    }
+                ],
+            }
+        return {
+            "schema_version": 2,
+            "source": self.live_source,
+            "parcels": list(entries.values()),
+            "coverage_metadata": metadata,
+        }
+
+    @staticmethod
+    def _parse_batch_payload(payload: dict[str, Any], source: str) -> tuple[BatchParcelResult, ...]:
+        raw_parcels = payload.get("parcels")
+        if not isinstance(raw_parcels, list):
+            raise TypeError("Batch response must contain a parcels list")
+        results: list[BatchParcelResult] = []
+        for raw in raw_parcels:
+            if not isinstance(raw, dict) or not raw.get("parcel_ref"):
+                raise ValueError("Batch response parcel entries need parcel_ref")
+            observations = tuple(
+                _parse_observation(observation, str(payload.get("source") or source))
+                for observation in raw.get("observations", [])
+            )
+            results.append(
+                BatchParcelResult(
+                    parcel_ref=str(raw["parcel_ref"]),
+                    observations=observations,
+                    coverage_metadata=dict(raw.get("coverage_metadata") or {}),
+                    error=str(raw["error"]) if raw.get("error") else None,
+                )
+            )
+        return tuple(results)
+
+    def fetch_batch(
+        self,
+        parcels: Sequence[BatchParcelInput],
+        *,
+        start: date,
+        end: date,
+        mode: str = "fixture",
+        max_attempts: int = 3,
+    ) -> BatchAdapterResult:
+        if not parcels:
+            raise ValueError("at least one parcel is required")
+        if mode not in {"fixture", "replay", "live"}:
+            raise ValueError("mode must be fixture, replay, or live")
+        if start > end:
+            raise ValueError("start must be on or before end")
+        if max_attempts <= 0:
+            raise ValueError("max_attempts must be positive")
+        object_key, batch_key = self._batch_object_key(parcels, start=start, end=end, mode=mode)
+        try:
+            payload = self.cache.get_json(object_key)
+            cache_hit = True
+        except CacheMiss:
+            if mode == "replay":
+                raise
+            if mode == "live":
+                payload = self._load_live_batch(
+                    parcels, start=start, end=end, max_attempts=max_attempts, batch_key=batch_key
+                )
+            else:
+                payload = self._load_fixture_batch(parcels, start=start, end=end)
+            self.cache.put_json(object_key, payload)
+            cache_hit = False
+        source = str(payload.get("source") or (self.live_source if mode == "live" else self.source))
+        parsed = self._parse_batch_payload(payload, source)
+        metadata = {
+            **dict(payload.get("coverage_metadata") or {}),
+            "batch_idempotency_key": batch_key,
+            "parcel_count": len(parcels),
+            "failed_parcel_count": sum(1 for result in parsed if result.error),
+        }
+        return BatchAdapterResult(
+            source=source,
+            parcel_results=parsed,
+            raw_object_key=object_key,
+            cache_hit=cache_hit,
+            coverage_metadata=metadata,
+        )
+
     def fetch(
         self,
         parcel_ref: str,
@@ -420,3 +756,162 @@ def upsert_observations(db: Session, parcel_id: Any, result: AdapterResult) -> i
     )
     db.execute(statement)
     return len(rows)
+
+
+def ingest_observation_batch(
+    db: Session,
+    adapter: FixtureReplayAdapter,
+    parcels: Sequence[BatchParcelInput],
+    *,
+    start: date,
+    end: date,
+    mode: str = "fixture",
+    max_attempts: int = 3,
+    job_type: str = "observation_batch",
+    idempotency_key: str | None = None,
+) -> BatchIngestionResult:
+    if max_attempts <= 0:
+        raise ValueError("max_attempts must be positive")
+    parcel_inputs = tuple(parcels)
+    if not parcel_inputs:
+        raise ValueError("at least one parcel is required")
+    batch_key = idempotency_key or adapter.batch_idempotency_key(parcel_inputs, start=start, end=end, mode=mode)
+    existing = db.scalar(select(JobRun).where(JobRun.job_type == job_type, JobRun.idempotency_key == batch_key))
+    if existing is not None and existing.status == "succeeded":
+        output = dict(existing.output_ref or {})
+        failed = tuple(dict(item) for item in output.get("failed_parcels", []))
+        return BatchIngestionResult(
+            job_type=job_type,
+            idempotency_key=batch_key,
+            status=existing.status,
+            raw_object_key=output.get("raw_object_key"),
+            observations_upserted=int(output.get("observations_upserted", 0)),
+            failed_parcels=failed,
+            cache_hit=bool(output.get("cache_hit", True)),
+            idempotent_replay=True,
+        )
+
+    now = datetime.now(UTC)
+    if existing is None:
+        job = JobRun(
+            job_type=job_type,
+            status="queued",
+            idempotency_key=batch_key,
+            attempt=0,
+            max_attempts=max_attempts,
+            input_ref={
+                "parcel_refs": [parcel.parcel_ref for parcel in parcel_inputs],
+                "window_start": start.isoformat(),
+                "window_end": end.isoformat(),
+                "mode": mode,
+            },
+        )
+        db.add(job)
+        db.flush()
+    else:
+        job = existing
+        job.max_attempts = max_attempts
+    job.status = "running"
+    job.started_at = now
+    job.error_summary = None
+
+    batch_result: BatchAdapterResult | None = None
+    last_error: Exception | None = None
+    for attempt in range(1, max_attempts + 1):
+        job.attempt = attempt
+        try:
+            batch_result = adapter.fetch_batch(
+                parcel_inputs, start=start, end=end, mode=mode, max_attempts=max_attempts
+            )
+            break
+        except Exception as exc:  # noqa: BLE001 - retry the whole job before recording parcel failures
+            last_error = exc
+            if attempt == max_attempts:
+                failed = tuple({"parcel_ref": parcel.parcel_ref, "error": str(exc)} for parcel in parcel_inputs)
+                output = {
+                    "raw_object_key": None,
+                    "observations_upserted": 0,
+                    "failed_parcels": list(failed),
+                    "attempts": attempt,
+                    "cache_hit": False,
+                }
+                job.status = "failed"
+                job.error_summary = f"Batch fetch failed after {attempt} attempts: {exc}"
+                job.output_ref = output
+                job.finished_at = datetime.now(UTC)
+                return BatchIngestionResult(
+                    job_type=job_type,
+                    idempotency_key=batch_key,
+                    status=job.status,
+                    raw_object_key=None,
+                    observations_upserted=0,
+                    failed_parcels=failed,
+                    cache_hit=False,
+                )
+    if batch_result is None:
+        raise RuntimeError(f"Batch ingestion ended without a result: {last_error}")
+
+    by_ref = {result.parcel_ref: result for result in batch_result.parcel_results}
+    upserted = 0
+    failures: list[dict[str, str]] = []
+    for parcel in parcel_inputs:
+        parcel_result = by_ref.get(parcel.parcel_ref)
+        if parcel_result is None:
+            failures.append({"parcel_ref": parcel.parcel_ref, "error": "No batch result for parcel"})
+            continue
+        if parcel_result.error:
+            failures.append({"parcel_ref": parcel.parcel_ref, "error": parcel_result.error})
+            continue
+        try:
+            begin_nested = getattr(db, "begin_nested", None)
+            if begin_nested is None:
+                upserted += upsert_observations(
+                    db,
+                    parcel.parcel_id,
+                    AdapterResult(
+                        parcel_ref=parcel.parcel_ref,
+                        source=batch_result.source,
+                        observations=parcel_result.observations,
+                        raw_object_key=batch_result.raw_object_key,
+                        cache_hit=batch_result.cache_hit,
+                        coverage_metadata=parcel_result.coverage_metadata,
+                    ),
+                )
+            else:
+                with begin_nested():
+                    upserted += upsert_observations(
+                        db,
+                        parcel.parcel_id,
+                        AdapterResult(
+                            parcel_ref=parcel.parcel_ref,
+                            source=batch_result.source,
+                            observations=parcel_result.observations,
+                            raw_object_key=batch_result.raw_object_key,
+                            cache_hit=batch_result.cache_hit,
+                            coverage_metadata=parcel_result.coverage_metadata,
+                        ),
+                    )
+        except Exception as exc:  # noqa: BLE001 - persist other parcels even if one upsert fails
+            failures.append({"parcel_ref": parcel.parcel_ref, "error": str(exc)})
+
+    output = {
+        "raw_object_key": batch_result.raw_object_key,
+        "observations_upserted": upserted,
+        "failed_parcels": failures,
+        "attempts": job.attempt,
+        "cache_hit": batch_result.cache_hit,
+        "coverage_metadata": batch_result.coverage_metadata,
+    }
+    job.status = "succeeded"
+    job.error_summary = f"{len(failures)} parcel(s) failed" if failures else None
+    job.output_ref = output
+    job.finished_at = datetime.now(UTC)
+    return BatchIngestionResult(
+        job_type=job_type,
+        idempotency_key=batch_key,
+        status=job.status,
+        raw_object_key=batch_result.raw_object_key,
+        observations_upserted=upserted,
+        failed_parcels=tuple(failures),
+        cache_hit=batch_result.cache_hit,
+    )

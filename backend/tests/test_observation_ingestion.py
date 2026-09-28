@@ -8,10 +8,12 @@ from sqlalchemy.dialects.postgresql import dialect
 
 from app.services.observation_ingestion import (
     AdapterResult,
+    BatchParcelInput,
     CacheMiss,
     FixtureReplayAdapter,
     MinioRawResponseCache,
     ObservationPayload,
+    ingest_observation_batch,
     upsert_observations,
 )
 
@@ -192,6 +194,95 @@ class FakeEE:
         return self.collection
 
 
+class FakeFeature:
+    def __init__(self, geometry, properties: dict) -> None:
+        self.geometry = geometry
+        self.properties = properties
+
+
+class FakeFeatureCollection:
+    def __init__(self, features: list[FakeFeature]) -> None:
+        self.features = features
+
+    def geometry(self):
+        return {"type": "batch-region"}
+
+
+class FakeBatchImage(FakeImage):
+    def __init__(self, properties_by_ref: dict[str, dict], ee) -> None:
+        super().__init__("NDVI")
+        self.properties_by_ref = properties_by_ref
+        self.ee = ee
+
+    def addBands(self, image):
+        return self
+
+    def reduceRegions(self, **kwargs):
+        self.ee.reduce_regions_calls += 1
+        if self.ee.fail_reduce_regions:
+            self.ee.fail_reduce_regions -= 1
+            raise RuntimeError("transient GEE failure")
+        self.ee.reduce_regions_kwargs = kwargs
+        return FakeInfo(
+            {
+                "features": [
+                    {"properties": {"parcel_ref": ref, **properties}}
+                    for ref, properties in self.properties_by_ref.items()
+                ]
+            }
+        )
+
+
+class FakeBatchCollection(FakeCollection):
+    def __init__(self, image_count: int, properties_by_ref: dict[str, dict], ee) -> None:
+        super().__init__(image_count)
+        self.properties_by_ref = properties_by_ref
+        self.ee = ee
+
+    def median(self):
+        return FakeBatchImage(self.properties_by_ref, self.ee)
+
+
+class FakeBatchEE(FakeEE):
+    def __init__(self, properties_by_ref: dict[str, dict], image_count: int = 2, fail_reduce_regions: int = 0) -> None:
+        super().__init__(image_count)
+        self.properties_by_ref = properties_by_ref
+        self.reduce_regions_kwargs = None
+        self.reduce_regions_calls = 0
+        self.fail_reduce_regions = fail_reduce_regions
+        self.image_collection_calls = 0
+
+    def Feature(self, geometry, properties):
+        return FakeFeature(geometry, properties)
+
+    def FeatureCollection(self, features):
+        return FakeFeatureCollection(features)
+
+    def ImageCollection(self, collection_id: str):
+        assert collection_id == "COPERNICUS/S2_SR_HARMONIZED"
+        self.image_collection_calls += 1
+        self.collection = FakeBatchCollection(self.image_count, self.properties_by_ref, self)
+        return self.collection
+
+
+class FakeJobSession:
+    def __init__(self) -> None:
+        self.job = None
+        self.statements = []
+
+    def scalar(self, statement):
+        return self.job
+
+    def add(self, job) -> None:
+        self.job = job
+
+    def flush(self) -> None:
+        pass
+
+    def execute(self, statement) -> None:
+        self.statements.append(statement)
+
+
 def test_minio_cache_round_trip_creates_bucket_and_preserves_json() -> None:
     cache = MinioRawResponseCache(FakeMinioClient(), "fieldproof-evidence")
     payload = {"parcel_ref": "P-1", "observations": [{"mean_ndvi": 0.6}]}
@@ -303,6 +394,112 @@ def test_live_gee_empty_window_returns_explicit_missing_observation(tmp_path: Pa
     assert observation.valid_pixel_pct == 0.0
     assert observation.cloud_free_obs_count == 0
     assert observation.feature_metadata["empty_window"] is True
+
+
+def test_live_batch_uses_reduce_regions_scale_crs_and_cache(tmp_path: Path) -> None:
+    gee = FakeBatchEE(
+        {
+            "P-1": {"NDVI": 0.62, "valid_pixel_fraction": 0.9},
+            "P-2": {"NDVI": 0.55, "valid_pixel_fraction": 0.8},
+        }
+    )
+    adapter = FixtureReplayAdapter(fixture_file(tmp_path), MemoryCache(), gee_api=gee, crs="EPSG:32644")
+    parcels = [
+        BatchParcelInput(uuid4(), "P-1", parcel_geometry()),
+        BatchParcelInput(uuid4(), "P-2", parcel_geometry()),
+    ]
+
+    first = adapter.fetch_batch(parcels, start=date(2025, 1, 1), end=date(2025, 1, 31), mode="live")
+    second = adapter.fetch_batch(parcels, start=date(2025, 1, 1), end=date(2025, 1, 31), mode="live")
+
+    assert first.cache_hit is False
+    assert second.cache_hit is True
+    assert gee.image_collection_calls == 1
+    assert gee.reduce_regions_kwargs["scale"] == 10
+    assert gee.reduce_regions_kwargs["crs"] == "EPSG:32644"
+    assert gee.reduce_regions_kwargs["maxPixelsPerRegion"] == 1_000_000_000
+    assert [result.parcel_ref for result in first.parcel_results] == ["P-1", "P-2"]
+    assert first.parcel_results[0].observations[0].mean_ndvi == 0.62
+    assert first.parcel_results[1].observations[0].valid_pixel_pct == 80.0
+
+
+def test_live_batch_retries_reduce_regions(tmp_path: Path) -> None:
+    gee = FakeBatchEE({"P-1": {"NDVI": 0.62, "valid_pixel_fraction": 0.9}}, fail_reduce_regions=1)
+    adapter = FixtureReplayAdapter(fixture_file(tmp_path), MemoryCache(), gee_api=gee)
+
+    result = adapter.fetch_batch(
+        [BatchParcelInput(uuid4(), "P-1", parcel_geometry())],
+        start=date(2025, 1, 1),
+        end=date(2025, 1, 31),
+        mode="live",
+        max_attempts=2,
+    )
+
+    assert gee.reduce_regions_calls == 2
+    assert result.parcel_results[0].error is None
+    assert result.parcel_results[0].coverage_metadata["attempt_count"] == 2
+
+
+def batch_fixture_file(tmp_path: Path) -> Path:
+    path = tmp_path / "batch-fixture.json"
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": 2,
+                "source": "sentinel2_fixture",
+                "parcels": {
+                    "P-1": {
+                        "observations": [
+                            {
+                                "window_start": "2025-01-01",
+                                "window_end": "2025-01-31",
+                                "mean_ndvi": 0.6,
+                                "valid_pixel_pct": 90,
+                                "cloud_free_obs_count": 2,
+                            }
+                        ]
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_batch_job_persists_partial_failures_and_is_idempotent(tmp_path: Path) -> None:
+    adapter = FixtureReplayAdapter(batch_fixture_file(tmp_path), MemoryCache())
+    parcels = [
+        BatchParcelInput(uuid4(), "P-1"),
+        BatchParcelInput(uuid4(), "P-2"),
+    ]
+    db = FakeJobSession()
+
+    first = ingest_observation_batch(
+        db,
+        adapter,
+        parcels,
+        start=date(2025, 1, 1),
+        end=date(2025, 1, 31),
+        mode="fixture",
+    )
+    statement_count = len(db.statements)
+    second = ingest_observation_batch(
+        db,
+        adapter,
+        parcels,
+        start=date(2025, 1, 1),
+        end=date(2025, 1, 31),
+        mode="fixture",
+    )
+
+    assert first.status == "succeeded"
+    assert first.observations_upserted == 1
+    assert first.failed_parcels == ({"parcel_ref": "P-2", "error": "Fixture has no parcel P-2"},)
+    assert db.job.output_ref["failed_parcels"] == list(first.failed_parcels)
+    assert second.idempotent_replay is True
+    assert second.observations_upserted == 1
+    assert len(db.statements) == statement_count
 
 
 def test_replay_requires_a_cached_response(tmp_path: Path) -> None:

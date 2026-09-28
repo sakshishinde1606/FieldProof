@@ -3,7 +3,7 @@
 One developer, 25–30 focused hours/week, five workdays/week. Scope: one region/crop/season, 40–60 parcels, 100–150 synthetic claims. Proposed wheat in Ludhiana, Punjab, rabi 2024–25 awaits imagery verification. Feature freeze at end of Day 17.
 
 ## Current status (Week 1)
-Planning docs, Compose services (including MinIO evidence-bucket initialization and API health check), backend image ignore rules, FastAPI/JWT skeleton, SQLAlchemy schema, Alembic initial migration, deterministic synthetic seed/import commands, Day 5 fixture/replay adapter with MinIO raw cache and observation upsert, Day 6 live Sentinel-2 adapter path, initial scoring YAML and one-parcel GEE spike script are scaffolded. The live path has mocked Earth Engine coverage tests; authoritative parcel GeoJSON, Earth Engine project/auth, and a real imagery run are still needed. Synthetic seed geometries are illustrative only and are not suitable GEE inputs. Backend unit tests cover fixture/replay and mocked live GEE behavior; Ruff lint/format and offline Alembic SQL generation pass. Docker is unavailable in this environment, so Compose validation, image builds, and container-backed migration/seed validation remain pending. Live MinIO, PostGIS, and Earth Engine execution remain untested.
+Planning docs, Compose services (including MinIO evidence-bucket initialization and API health check), backend image ignore rules, FastAPI/JWT skeleton, SQLAlchemy schema, Alembic initial migration, deterministic synthetic seed/import commands, Day 5 fixture/replay adapter with MinIO raw cache and observation upsert, Day 6 live Sentinel-2 adapter path, Day 7 batch reduceRegions ingestion with JobRun idempotency, initial scoring YAML and one-parcel GEE spike script are scaffolded. The live path has mocked Earth Engine coverage tests; authoritative parcel GeoJSON, Earth Engine project/auth, and a real imagery run are still needed. Synthetic seed geometries are illustrative only and are not suitable GEE inputs. Backend unit tests cover fixture/replay, mocked live GEE, batch reduceRegions and partial failure behavior; Ruff lint/format and offline Alembic SQL generation pass. Docker is unavailable in this environment, so Compose validation, image builds, and container-backed migration/seed validation remain pending. Live MinIO, PostGIS, and Earth Engine execution remain untested.
 
 | Day | Work | Exit criterion |
 |---|---|---|
@@ -13,7 +13,7 @@ Planning docs, Compose services (including MinIO evidence-bucket initialization 
 | 4 | JWT roles, synthetic seed and API | Permissions work; no PII |
 | 5 | Fixture/replay adapter, MinIO cache, observation upsert | ingest-observations stores fixture raw JSON in MinIO and upserts PostGIS observations; reruns are idempotent |
 | 6 | Real GEE filter, mask, NDVI composite | One parcel fetched with coverage metadata (implemented; live credentials/run pending) |
-| 7 | reduceRegions batch, CRS/scale, retry/idempotency | Batch cached and persisted |
+| 7 | reduceRegions batch, CRS/scale, retry/idempotency | Batch cached and persisted; reruns do not duplicate rows; failed parcels are recorded |
 | 8 | Claim queue/detail API | Seeded evidence response works |
 | 9 | Frontend/auth/queue | Analyst sees claims from API |
 | 10 | MapLibre parcel map/detail | Selected parcel renders |
@@ -62,3 +62,4 @@ Weather corroboration, review analytics, dynamic NDVI raster/time slider, Sentin
 - Set token lifetime, password policy, export/retention limits and analyst job permissions before implementation.
 Day 5 implementation status: the fixture/replay adapter, MinIO raw cache, and PostGIS observation upsert are implemented.
 Day 6 implementation status: the adapter's opt-in live mode filters Sentinel-2 SR Harmonized imagery, masks SCL cloud/cirrus classes, computes a median NDVI loss-window composite, and returns image-count and valid-pixel coverage metadata. Empty windows produce an explicit missing observation. Mocked Earth Engine tests pass; live Earth Engine credentials, imagery, MinIO, and PostGIS execution remain untested because no live services are available.
+Day 7 implementation status: fixture and live batch ingestion now cache one batch response, use `reduceRegions` with configured scale/CRS, upsert normalized observations for each successful parcel, retry fetches, and persist deterministic `JobRun` output. Completed reruns are idempotent, and parcel-level failures are retained in job output without aborting successful parcels.

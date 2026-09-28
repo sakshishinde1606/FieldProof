@@ -12,7 +12,12 @@ from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.session import SessionLocal
 from app.models import Claim, Parcel, User
-from app.services.observation_ingestion import FixtureReplayAdapter, MinioRawResponseCache, upsert_observations
+from app.services.observation_ingestion import (
+    BatchParcelInput,
+    FixtureReplayAdapter,
+    MinioRawResponseCache,
+    ingest_observation_batch,
+)
 
 SEASON = "rabi-2024-25"
 DISTRICT = "Ludhiana"
@@ -130,7 +135,15 @@ def import_geojson(path: Path) -> None:
     print(f"Imported {imported} parcels from {path}")
 
 
-def ingest_observations(parcel_ref: str, fixture_path: Path, mode: str, start: date | None, end: date | None) -> None:
+def ingest_observations(
+    parcel_refs: list[str] | str, fixture_path: Path, mode: str, start: date | None, end: date | None
+) -> None:
+    if isinstance(parcel_refs, str):
+        parcel_refs = [parcel_refs]
+    if mode == "live" and (start is None or end is None):
+        raise ValueError("--start and --end are required for live batch ingestion")
+    window_start = start or date(1900, 1, 1)
+    window_end = end or date(2100, 12, 31)
     settings = get_settings()
     cache = MinioRawResponseCache.from_settings(settings)
     adapter = FixtureReplayAdapter(
@@ -139,24 +152,33 @@ def ingest_observations(parcel_ref: str, fixture_path: Path, mode: str, start: d
         gee_project=settings.gee_project,
         cloud_percentage=settings.gee_cloud_percentage,
         scale_m=settings.gee_scale_m,
+        crs=settings.gee_crs,
     )
     with SessionLocal.begin() as db:
-        parcel = db.scalar(select(Parcel).where(Parcel.parcel_ref == parcel_ref))
-        if parcel is None:
-            raise ValueError(f"Unknown parcel reference: {parcel_ref}")
-        parcel_geometry = None
-        if mode == "live":
-            parcel_geometry = {"type": "Feature", "geometry": to_shape(parcel.geom).__geo_interface__}
-        result = adapter.fetch(parcel_ref, start=start, end=end, mode=mode, parcel_geometry=parcel_geometry)
-        count = upsert_observations(db, parcel.id, result)
+        parcel_inputs: list[BatchParcelInput] = []
+        for parcel_ref in parcel_refs:
+            parcel = db.scalar(select(Parcel).where(Parcel.parcel_ref == parcel_ref))
+            if parcel is None:
+                raise ValueError(f"Unknown parcel reference: {parcel_ref}")
+            geometry = {"type": "Feature", "geometry": to_shape(parcel.geom).__geo_interface__}
+            parcel_inputs.append(
+                BatchParcelInput(
+                    parcel_id=parcel.id,
+                    parcel_ref=parcel_ref,
+                    geometry=geometry if mode == "live" else None,
+                )
+            )
+        result = ingest_observation_batch(db, adapter, parcel_inputs, start=window_start, end=window_end, mode=mode)
     print(
         json.dumps(
             {
-                "parcel_ref": parcel_ref,
-                "observations_upserted": count,
+                "parcel_refs": parcel_refs,
+                "observations_upserted": result.observations_upserted,
                 "raw_object_key": result.raw_object_key,
                 "cache_hit": result.cache_hit,
-                "coverage_metadata": result.coverage_metadata,
+                "failed_parcels": result.failed_parcels,
+                "idempotency_key": result.idempotency_key,
+                "status": result.status,
                 "mode": mode,
             }
         )
@@ -172,7 +194,7 @@ def main() -> None:
     observations = commands.add_parser(
         "ingest-observations", help="Fetch fixture, replay cache, or live GEE observations into MinIO/PostGIS"
     )
-    observations.add_argument("--parcel-ref", default="SYNTH-P-001")
+    observations.add_argument("--parcel-ref", dest="parcel_refs", action="append")
     observations.add_argument("--fixture", type=Path, default=default_fixture_path())
     observations.add_argument("--mode", choices=("fixture", "replay", "live"), default="fixture")
     observations.add_argument("--start", type=date.fromisoformat)
@@ -183,7 +205,7 @@ def main() -> None:
     elif args.command == "import-geojson":
         import_geojson(args.path)
     elif args.command == "ingest-observations":
-        ingest_observations(args.parcel_ref, args.fixture, args.mode, args.start, args.end)
+        ingest_observations(args.parcel_refs or ["SYNTH-P-001"], args.fixture, args.mode, args.start, args.end)
 
 
 if __name__ == "__main__":

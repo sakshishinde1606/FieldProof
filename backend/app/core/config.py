@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     gee_project: str | None = None
     gee_cloud_percentage: int = 80
     gee_scale_m: int = 10
+    gee_crs: str = "EPSG:4326"
 
 
 @lru_cache
