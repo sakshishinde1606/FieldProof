@@ -1,0 +1,151 @@
+from datetime import UTC, date, datetime
+from types import SimpleNamespace
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+from shapely.geometry import box
+
+from app.api.dependencies import current_user
+from app.db.session import get_db
+from app.main import app
+
+
+class FakeResult:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def all(self):
+        return self.rows
+
+    def first(self):
+        return self.rows[0] if self.rows else None
+
+
+class FakeScalarResult:
+    def __init__(self, values):
+        self.values = values
+
+    def all(self):
+        return self.values
+
+
+class FakeDB:
+    def __init__(self, row, observations):
+        self.row = row
+        self.observations = observations
+        self.statements = []
+
+    def execute(self, statement):
+        self.statements.append(str(statement))
+        return FakeResult([self.row])
+
+    def scalars(self, statement):
+        self.statements.append(str(statement))
+        return FakeScalarResult(self.observations)
+
+
+def evidence_objects():
+    claim_id = uuid4()
+    parcel_id = uuid4()
+    assessment_id = uuid4()
+    claim = SimpleNamespace(
+        id=claim_id,
+        policy_ref="SYNTH-C-0001",
+        parcel_id=parcel_id,
+        claimed_crop="wheat",
+        loss_date=date(2025, 1, 15),
+        claim_date=date(2025, 1, 20),
+        claimed_area_ha=3.5,
+        claimed_loss_pct=72.0,
+        status="submitted",
+        source_ref=None,
+    )
+    parcel = SimpleNamespace(
+        id=parcel_id,
+        parcel_ref="SYNTH-P-001",
+        geom=box(75.7, 30.7, 75.703, 30.703),
+        area_ha=4.0,
+        district="Ludhiana",
+        crop="wheat",
+        season="rabi-2024-25",
+    )
+    assessment = SimpleNamespace(
+        id=assessment_id,
+        assessed_at=datetime(2025, 2, 1, tzinfo=UTC),
+        score=87.5,
+        risk_band="high",
+        confidence=91.0,
+        component_scores={"ndvi": 92.0},
+        rule_flags=[{"code": "ndvi_drop", "severity": "high", "explanation": "Stored NDVI dropped"}],
+        feature_values={"ndvi_delta": -0.41},
+        missing_inputs=[],
+        scoring_version="v1",
+        input_hash="a" * 64,
+    )
+    observation = SimpleNamespace(
+        id=uuid4(),
+        window_start=date(2025, 1, 1),
+        window_end=date(2025, 1, 31),
+        source="sentinel2_fixture",
+        composite_id="fixture-2025-01",
+        mean_ndvi=0.31,
+        valid_pixel_pct=91.7,
+        cloud_free_obs_count=3,
+        feature_metadata={"fixture": True, "scale_m": 10},
+    )
+    return claim_id, claim, parcel, assessment, observation
+
+
+def test_claim_queue_filters_status_and_risk_and_returns_latest_assessment():
+    claim_id, claim, parcel, assessment, _ = evidence_objects()
+    db = FakeDB((claim, parcel, assessment), [])
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[current_user] = lambda: SimpleNamespace(role="analyst", is_active=True)
+    try:
+        response = TestClient(app).get(
+            "/api/v1/claims",
+            params={"status": "submitted", "risk_band": "high", "limit": 1},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["items"][0]["id"] == str(claim_id)
+    assert payload["items"][0]["latest_assessment"]["risk_band"] == "high"
+    assert "claims.status" in db.statements[0]
+    assert "assessments.risk_band" in db.statements[0]
+    assert "assessments.score DESC" in db.statements[0]
+
+
+def test_claim_detail_returns_stored_geojson_ndvi_coverage_and_flags_without_gee():
+    claim_id, claim, parcel, assessment, observation = evidence_objects()
+    db = FakeDB((claim, parcel, assessment), [observation])
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[current_user] = lambda: SimpleNamespace(role="admin", is_active=True)
+    try:
+        response = TestClient(app).get(f"/api/v1/claims/{claim_id}")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["claim"]["policy_ref"] == "SYNTH-C-0001"
+    assert payload["parcel"]["geometry"]["type"] == "Polygon"
+    assert payload["observations"][0]["mean_ndvi"] == 0.31
+    assert payload["observations"][0]["coverage_metadata"] == {"fixture": True, "scale_m": 10}
+    assert payload["assessment"]["flags"][0]["code"] == "ndvi_drop"
+    assert payload["disclaimer"] == "Ranking for analyst review; not proof of fraud."
+
+
+def test_claim_routes_require_analyst_or_admin_role():
+    _, claim, parcel, assessment, _ = evidence_objects()
+    db = FakeDB((claim, parcel, assessment), [])
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[current_user] = lambda: SimpleNamespace(role="reviewer", is_active=True)
+    try:
+        response = TestClient(app).get("/api/v1/claims")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 403
