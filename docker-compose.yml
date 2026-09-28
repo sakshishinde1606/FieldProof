@@ -72,6 +72,11 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+  web:
+    build: ./frontend
+    ports: ["3000:80"]
+    depends_on:
+      api: { condition: service_healthy }
   worker:
     build: ./backend
     env_file: { path: .env, required: false }
