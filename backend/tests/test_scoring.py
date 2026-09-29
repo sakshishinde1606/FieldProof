@@ -44,6 +44,7 @@ def test_scoring_flags_are_yaml_driven_explainable_and_deterministic():
     assert all(
         flag["feature_values"] and flag["threshold"] is not None and flag["explanation"] for flag in result.flags
     )
+    assert result.component_scores["canopy_loss_mismatch"] > 0
     assert result.scoring_version == config["version"]
     assert len(result.config_hash) == len(result.input_hash) == 64
 
@@ -67,3 +68,14 @@ def test_duplicate_claim_is_only_a_review_signal():
     flag = next(flag for flag in result.flags if flag["code"] == "nearby_same_parcel_claim")
     assert "may reflect a valid separate claim" in flag["explanation"]
     assert flag["threshold"] == 14
+
+
+def test_observed_canopy_decline_does_not_increase_mismatch_score():
+    claim, parcel, observations = example_inputs()
+    no_decline = score_claim(claim, parcel, observations)
+    observations[1]["mean_ndvi"] = 0.35
+    observed_decline = score_claim(claim, parcel, observations)
+
+    assert (
+        observed_decline.component_scores["canopy_loss_mismatch"] < no_decline.component_scores["canopy_loss_mismatch"]
+    )

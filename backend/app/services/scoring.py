@@ -184,7 +184,15 @@ def score_claim(
         canopy_features.update(
             {"baseline_mean_ndvi": baseline, "post_loss_mean_ndvi": post_loss, "ndvi_drop": ndvi_drop}
         )
-        canopy_score = min(100.0, max(0.0, ndvi_drop / float(rules["meaningful_ndvi_drop"]) * 100.0))
+        canopy_score = 0.0
+        if float(claim["claimed_loss_pct"]) >= float(rules["severe_claimed_loss_pct"]):
+            canopy_score = min(
+                100.0,
+                max(
+                    0.0,
+                    (float(rules["meaningful_ndvi_drop"]) - ndvi_drop) / float(rules["meaningful_ndvi_drop"]) * 100.0,
+                ),
+            )
         if float(claim["claimed_loss_pct"]) >= float(rules["severe_claimed_loss_pct"]) and ndvi_drop < float(
             rules["meaningful_ndvi_drop"]
         ):
