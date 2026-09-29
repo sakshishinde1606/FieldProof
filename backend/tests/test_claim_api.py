@@ -80,6 +80,7 @@ def evidence_objects():
         feature_values={"ndvi_delta": -0.41},
         missing_inputs=[],
         scoring_version="v1",
+        config_hash="b" * 64,
         input_hash="a" * 64,
     )
     observation = SimpleNamespace(
@@ -135,6 +136,7 @@ def test_claim_detail_returns_stored_geojson_ndvi_coverage_and_flags_without_gee
     assert payload["observations"][0]["mean_ndvi"] == 0.31
     assert payload["observations"][0]["coverage_metadata"] == {"fixture": True, "scale_m": 10}
     assert payload["assessment"]["flags"][0]["code"] == "ndvi_drop"
+    assert payload["assessment"]["config_hash"] == "b" * 64
     assert payload["disclaimer"] == "Ranking for analyst review; not proof of fraud."
 
 
@@ -149,3 +151,39 @@ def test_claim_routes_require_analyst_or_admin_role():
         app.dependency_overrides.clear()
 
     assert response.status_code == 403
+
+
+def test_claim_assessment_and_audit_history_are_readable():
+    claim_id, _, _, assessment, _ = evidence_objects()
+    assessment.config_hash = "b" * 64
+    event = SimpleNamespace(
+        id=uuid4(),
+        actor_id=uuid4(),
+        event_type="assessment.created",
+        entity_type="claim",
+        entity_id=claim_id,
+        occurred_at=datetime(2025, 2, 1, tzinfo=UTC),
+        request_id=None,
+        details={"assessment_id": str(assessment.id)},
+    )
+
+    class HistoryDB:
+        def scalar(self, statement):
+            return claim_id
+
+        def scalars(self, statement):
+            sql = str(statement)
+            return FakeScalarResult([assessment] if "assessments" in sql else [event])
+
+    app.dependency_overrides[get_db] = lambda: HistoryDB()
+    app.dependency_overrides[current_user] = lambda: SimpleNamespace(role="analyst", is_active=True)
+    try:
+        assessment_response = TestClient(app).get(f"/api/v1/claims/{claim_id}/assessments")
+        audit_response = TestClient(app).get(f"/api/v1/claims/{claim_id}/audit-events")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert assessment_response.status_code == 200
+    assert assessment_response.json()[0]["config_hash"] == "b" * 64
+    assert audit_response.status_code == 200
+    assert audit_response.json()[0]["event_type"] == "assessment.created"

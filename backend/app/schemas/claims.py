@@ -33,6 +33,7 @@ class AssessmentResponse(BaseModel):
     feature_values: dict[str, Any] = Field(default_factory=dict)
     missing_inputs: list[Any] = Field(default_factory=list)
     scoring_version: str
+    config_hash: str
     input_hash: str
 
 
@@ -92,3 +93,16 @@ class ClaimDetailResponse(BaseModel):
     assessment: AssessmentResponse | None = None
     observations: list[ObservationResponse]
     disclaimer: str = "Ranking for analyst review; not proof of fraud."
+
+
+class AuditEventResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    actor_id: UUID | None = None
+    event_type: str
+    entity_type: str
+    entity_id: UUID | None = None
+    occurred_at: datetime
+    request_id: str | None = None
+    details: dict[str, Any] = Field(default_factory=dict)

@@ -124,6 +124,7 @@ class Assessment(Base):
     feature_values: Mapped[dict] = mapped_column(JSONB, default=dict)
     missing_inputs: Mapped[list] = mapped_column(JSONB, default=list)
     scoring_version: Mapped[str] = mapped_column(String(80))
+    config_hash: Mapped[str] = mapped_column(String(64))
     model_version: Mapped[str | None] = mapped_column(String(80))
     input_hash: Mapped[str] = mapped_column(String(64))
     cohort_percentile: Mapped[float | None] = mapped_column(Numeric(5, 2))

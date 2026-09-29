@@ -24,3 +24,4 @@ Day 8 claim reads use GET /api/v1/claims and GET /api/v1/claims/{claim_id}. Anal
 The frontend lives in frontend/ and uses Vite for local development (npm install, npm run dev) with /api proxied to the API. The Compose web service builds the frontend and serves the single page app through nginx, proxying /api/ to the API service on port 3000.
 
 Scoring rules live in `backend/app/scoring_v1.yaml` and are evaluated by the pure deterministic service in `backend/app/services/scoring.py`. Persist each result with its scoring version, configuration hash and canonical input hash. Missing or low-quality observations reduce confidence and make affected components unavailable; they must never be treated as zero risk.
+Assessment and audit history are append-only. Create a new assessment row for each requested reassessment, preserve its input/configuration hashes, and add an audit event in the same database transaction.

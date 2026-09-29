@@ -11,9 +11,10 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import require_role
 from app.db.session import get_db
-from app.models import Assessment, Claim, Observation, Parcel, User
+from app.models import Assessment, AuditEvent, Claim, Observation, Parcel, User
 from app.schemas.claims import (
     AssessmentResponse,
+    AuditEventResponse,
     ClaimDetailResponse,
     ClaimQueueItem,
     ClaimQueueResponse,
@@ -87,6 +88,7 @@ def _assessment_response(assessment: Assessment | None) -> AssessmentResponse | 
         feature_values=assessment.feature_values or {},
         missing_inputs=assessment.missing_inputs or [],
         scoring_version=assessment.scoring_version,
+        config_hash=assessment.config_hash,
         input_hash=assessment.input_hash,
     )
 
@@ -187,3 +189,33 @@ def get_claim(
         assessment=_assessment_response(assessment),
         observations=[_observation_response(item) for item in observations],
     )
+
+
+@router.get("/{claim_id}/assessments", response_model=list[AssessmentResponse])
+def list_claim_assessments(
+    claim_id: UUID,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_role("analyst", "admin")),
+) -> list[AssessmentResponse]:
+    if db.scalar(select(Claim.id).where(Claim.id == claim_id)) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Claim not found")
+    assessments = db.scalars(
+        select(Assessment).where(Assessment.claim_id == claim_id).order_by(Assessment.assessed_at.desc(), Assessment.id)
+    ).all()
+    return [AssessmentResponse.model_validate(item) for item in assessments]
+
+
+@router.get("/{claim_id}/audit-events", response_model=list[AuditEventResponse])
+def list_claim_audit_events(
+    claim_id: UUID,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_role("analyst", "admin")),
+) -> list[AuditEventResponse]:
+    if db.scalar(select(Claim.id).where(Claim.id == claim_id)) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Claim not found")
+    events = db.scalars(
+        select(AuditEvent)
+        .where(AuditEvent.entity_type == "claim", AuditEvent.entity_id == claim_id)
+        .order_by(AuditEvent.occurred_at.desc(), AuditEvent.id)
+    ).all()
+    return [AuditEventResponse.model_validate(item) for item in events]

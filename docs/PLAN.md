@@ -19,7 +19,7 @@ Planning docs, Compose services (including MinIO evidence-bucket initialization 
 | 10 | MapLibre parcel map/detail | Selected parcel renders |
 | 11 | NDVI timeline/loss marker/coverage | Stored series charts without live GEE |
 | 12 | Integrity and canopy rules | Deterministic explainable flags |
-| 13 | Assessment history/audit base | Immutable versioned reassessment |
+| 13 | Assessment history/audit base | Immutable versioned reassessment (implemented; DB migration validation pending live database) |
 | 14 | Celery assessment/review | DB-to-UI vertical slice |
 | 15 | Neighborhood/missingness confidence | Sparse data lowers confidence visibly |
 | 16 | Isolation Forest/benchmark skeleton | Fixed-seed output/explanation persists |
@@ -69,3 +69,4 @@ Day 9 implementation status: a React/TypeScript/Vite/Tailwind frontend provides 
 Day 10 implementation status: the frontend now links queue items to a protected claim detail route, renders stored parcel GeoJSON in MapLibre, and keeps map data sourced from the API response.
 Day 11 implementation status: claim detail renders the persisted NDVI observation series, loss-date marker, valid-pixel coverage and clear-image counts without live GEE calls.
 Day 12 implementation status: a deterministic YAML-driven scorer evaluates claim integrity and canopy-loss mismatch. Flags store their input values, configured threshold and explanation; missing or low-coverage observations reduce confidence and remove the unavailable component from scoring.
+Day 13 implementation status: assessment persistence appends each result with input and configuration hashes and records an assessment.created audit event in the same transaction. Assessment and audit rows reject database UPDATE/DELETE; claim APIs expose assessment and audit history. Existing assessments receive a legacy-unavailable configuration hash during migration.
