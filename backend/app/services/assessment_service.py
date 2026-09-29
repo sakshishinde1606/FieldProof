@@ -8,7 +8,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Assessment, AuditEvent, Claim, Observation, Parcel
+from app.models import Assessment, AuditEvent, Claim, Observation, Parcel, Review
 from app.services.scoring import score_claim
 
 
@@ -97,3 +97,35 @@ def assessment_snapshot(assessment: Assessment) -> dict[str, Any]:
         "config_hash": assessment.config_hash,
         "input_hash": assessment.input_hash,
     }
+
+
+def record_review(
+    db: Session, claim_id: UUID, assessment_id: UUID, reviewer_id: UUID, decision: str, notes: str | None
+) -> Review:
+    assessment = db.scalar(select(Assessment).where(Assessment.id == assessment_id, Assessment.claim_id == claim_id))
+    if assessment is None:
+        raise LookupError("Assessment does not belong to this claim")
+    review = Review(
+        claim_id=claim_id,
+        assessment_id=assessment_id,
+        reviewer_id=reviewer_id,
+        decision=decision,
+        notes=notes,
+    )
+    db.add(review)
+    db.flush()
+    db.add(
+        AuditEvent(
+            actor_id=reviewer_id,
+            event_type="review.recorded",
+            entity_type="claim",
+            entity_id=claim_id,
+            details={
+                "review_id": str(review.id),
+                "assessment_id": str(assessment_id),
+                "decision": decision,
+                "notes": notes,
+            },
+        )
+    )
+    return review

@@ -8,9 +8,12 @@ export type ClaimQueueItem = { id: string; policy_ref: string; parcel_id: string
 export type ClaimQueueResponse = { items: ClaimQueueItem[]; next_cursor: string | null };
 export type Claim = { id: string; policy_ref: string; parcel_id: string; claimed_crop: string; loss_date: string; claim_date: string; claimed_area_ha: number; claimed_loss_pct: number; status: string; source_ref: string | null };
 export type ParcelEvidence = { id: string; parcel_ref: string; geometry: Polygon | MultiPolygon; area_ha: number; district: string; crop: string; season: string };
-export type Assessment = { id: string; assessed_at: string; score: number; risk_band: string; confidence: number; component_scores: Record<string, unknown>; flags: unknown[]; feature_values: Record<string, unknown>; missing_inputs: unknown[]; scoring_version: string; input_hash: string };
+export type AssessmentFlag = { code: string; severity: string; feature_values: Record<string, unknown>; threshold: number | Record<string, number>; explanation: string };
+export type Assessment = { id: string; assessed_at: string; score: number; risk_band: string; confidence: number; component_scores: Record<string, unknown>; flags: AssessmentFlag[]; feature_values: Record<string, unknown>; missing_inputs: string[]; scoring_version: string; config_hash: string; input_hash: string };
 export type Observation = { id: string; window_start: string; window_end: string; source: string; composite_id: string | null; mean_ndvi: number | null; valid_pixel_pct: number | null; cloud_free_obs_count: number; coverage_metadata: Record<string, unknown> };
-export type ClaimDetailResponse = { claim: Claim; parcel: ParcelEvidence; assessment: Assessment | null; observations: Observation[]; disclaimer: string };
+export type Review = { id: string; claim_id: string; assessment_id: string; reviewer_id: string; decision: "clear" | "request_evidence" | "field_visit_required"; notes: string | null; created_at: string };
+export type ClaimDetailResponse = { claim: Claim; parcel: ParcelEvidence; assessment: Assessment | null; observations: Observation[]; reviews: Review[]; disclaimer: string };
+export type JobRun = { id: string; job_type: string; status: string; attempt: number; error_summary: string | null; output_ref: Record<string, string> };
 
 export class ApiError extends Error {
   status: number;
@@ -49,4 +52,19 @@ export async function getClaims(token: string, filters: ClaimFilters): Promise<C
 export async function getClaim(token: string, claimId: string): Promise<ClaimDetailResponse> {
   const response = await fetch(API_BASE + "/claims/" + claimId, { headers: { Authorization: "Bearer " + token } });
   return parseResponse<ClaimDetailResponse>(response);
+}
+
+export async function requestAssessment(token: string, claimId: string): Promise<{ job_id: string; status: string }> {
+  const response = await fetch(API_BASE + "/claims/" + claimId + "/assessments", { method: "POST", headers: { Authorization: "Bearer " + token } });
+  return parseResponse(response);
+}
+
+export async function getJob(token: string, jobId: string): Promise<JobRun> {
+  const response = await fetch(API_BASE + "/jobs/" + jobId, { headers: { Authorization: "Bearer " + token } });
+  return parseResponse(response);
+}
+
+export async function submitReview(token: string, claimId: string, payload: { assessment_id: string; decision: Review["decision"]; notes: string }): Promise<Review> {
+  const response = await fetch(API_BASE + "/claims/" + claimId + "/reviews", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+  return parseResponse(response);
 }

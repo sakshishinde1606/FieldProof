@@ -30,9 +30,11 @@ class FakeScalarResult:
 
 
 class FakeDB:
-    def __init__(self, row, observations):
+    def __init__(self, row, observations, reviews=None):
         self.row = row
         self.observations = observations
+        self.reviews = reviews or []
+        self.scalar_calls = 0
         self.statements = []
 
     def execute(self, statement):
@@ -41,7 +43,8 @@ class FakeDB:
 
     def scalars(self, statement):
         self.statements.append(str(statement))
-        return FakeScalarResult(self.observations)
+        self.scalar_calls += 1
+        return FakeScalarResult(self.observations if self.scalar_calls == 1 else self.reviews)
 
 
 def evidence_objects():
@@ -138,6 +141,7 @@ def test_claim_detail_returns_stored_geojson_ndvi_coverage_and_flags_without_gee
     assert payload["assessment"]["flags"][0]["code"] == "ndvi_drop"
     assert payload["assessment"]["config_hash"] == "b" * 64
     assert payload["disclaimer"] == "Ranking for analyst review; not proof of fraud."
+    assert payload["reviews"] == []
 
 
 def test_claim_routes_require_analyst_or_admin_role():
@@ -187,3 +191,108 @@ def test_claim_assessment_and_audit_history_are_readable():
     assert assessment_response.json()[0]["config_hash"] == "b" * 64
     assert audit_response.status_code == 200
     assert audit_response.json()[0]["event_type"] == "assessment.created"
+
+
+def test_assessment_request_queues_celery_job(monkeypatch):
+    claim_id, *_ = evidence_objects()
+    user_id = uuid4()
+    added = []
+
+    class JobDB:
+        def scalar(self, statement):
+            return claim_id
+
+        def add(self, item):
+            added.append(item)
+
+        def flush(self):
+            added[-1].id = uuid4()
+
+        def commit(self):
+            pass
+
+    enqueued = []
+    monkeypatch.setattr("app.worker.tasks.run_assessment_job.delay", lambda job_id: enqueued.append(job_id))
+    app.dependency_overrides[get_db] = lambda: JobDB()
+    app.dependency_overrides[current_user] = lambda: SimpleNamespace(id=user_id, role="analyst", is_active=True)
+    try:
+        response = TestClient(app).post(f"/api/v1/claims/{claim_id}/assessments")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 202
+    assert added[0].job_type == "claim_assessment"
+    assert added[0].input_ref == {"claim_id": str(claim_id), "actor_id": str(user_id)}
+    assert enqueued == [str(added[0].id)]
+
+
+def test_review_action_is_bound_to_assessment_and_audited():
+    claim_id, _, _, assessment, _ = evidence_objects()
+    actor_id = uuid4()
+    added = []
+
+    class ReviewDB:
+        def __init__(self):
+            self.scalar_calls = 0
+
+        def scalar(self, statement):
+            self.scalar_calls += 1
+            return claim_id if self.scalar_calls == 1 else assessment
+
+        def add(self, item):
+            added.append(item)
+
+        def flush(self):
+            added[-1].id = uuid4()
+
+        def commit(self):
+            pass
+
+        def refresh(self, item):
+            item.created_at = datetime(2025, 2, 2, tzinfo=UTC)
+
+    app.dependency_overrides[get_db] = lambda: ReviewDB()
+    app.dependency_overrides[current_user] = lambda: SimpleNamespace(id=actor_id, role="analyst", is_active=True)
+    try:
+        response = TestClient(app).post(
+            f"/api/v1/claims/{claim_id}/reviews",
+            json={
+                "assessment_id": str(assessment.id),
+                "decision": "field_visit_required",
+                "notes": "Verify the parcel in person.",
+            },
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 201
+    assert response.json()["decision"] == "field_visit_required"
+    assert added[0].assessment_id == assessment.id
+    assert added[1].event_type == "review.recorded"
+    assert added[1].actor_id == actor_id
+    assert added[1].details["decision"] == "field_visit_required"
+
+
+def test_review_rejects_assessment_from_another_claim():
+    claim_id, _, _, assessment, _ = evidence_objects()
+    other_claim_id = uuid4()
+
+    class ReviewDB:
+        def __init__(self):
+            self.scalar_calls = 0
+
+        def scalar(self, statement):
+            self.scalar_calls += 1
+            return claim_id if self.scalar_calls == 1 else None
+
+    app.dependency_overrides[get_db] = lambda: ReviewDB()
+    app.dependency_overrides[current_user] = lambda: SimpleNamespace(id=uuid4(), role="analyst", is_active=True)
+    try:
+        response = TestClient(app).post(
+            f"/api/v1/claims/{other_claim_id}/reviews",
+            json={"assessment_id": str(assessment.id), "decision": "clear"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 404

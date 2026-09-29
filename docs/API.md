@@ -14,6 +14,9 @@ Analyst: read claims/parcels/observations/assessments/audit; append reviews; req
 | GET /claims/{claim_id} | analyst/admin | Claim, parcel GeoJSON, stored NDVI observations with coverage metadata, latest assessment and flags |
 | GET /claims/{claim_id}/assessments | analyst/admin | Immutable assessment history, including scoring version and input/configuration hashes |
 | GET /claims/{claim_id}/audit-events | analyst/admin | Append-only audit history for the claim |
+| POST /claims/{claim_id}/assessments | analyst/admin | Queue a Celery assessment job; returns job_id and queued status |
+| GET /jobs/{job_id} | analyst/admin | Read assessment job status, attempt count, error and result reference |
+| GET/POST /claims/{claim_id}/reviews | analyst/admin | Read review history or append a decision bound to a stored assessment |
 | GET /claims/{claim_id}/evidence | analyst | Flags/features/missing inputs/stored observations |
 | GET /parcels/{parcel_id}; GET /parcels/{parcel_id}/observations | analyst | GeoJSON and stored series; no GEE call |
 | POST /claims/{claim_id}/assessments; GET /assessments/{assessment_id} | analyst | Queue assessment (202); retrieve immutable result |
@@ -30,3 +33,5 @@ Analyst: read claims/parcels/observations/assessments/audit; append reviews; req
 Token response: {access_token,token_type:bearer,expires_in}. Queue accepts status, risk_band, limit (1-100), and an opaque integer cursor returned as next_cursor. It returns {items:[{id,policy_ref,parcel_id,district,claimed_crop,loss_date,claim_date,status,latest_assessment:{id,score,risk_band,confidence,scoring_version,assessed_at}}],next_cursor}. Claim detail returns {claim,parcel:{id,parcel_ref,geometry,area_ha,district,crop,season},assessment:{id,score,risk_band,confidence,component_scores,flags,feature_values,missing_inputs,scoring_version,config_hash,input_hash},observations:[{window_start,window_end,source,composite_id,mean_ndvi,valid_pixel_pct,cloud_free_obs_count,coverage_metadata}],disclaimer}. Assessment history returns the same immutable assessment shape ordered newest first. The claim audit route returns event IDs, actor, type, timestamp and event details. The disclaimer is “Ranking for analyst review; not proof of fraud.” Claim detail reads only persisted database rows and cached observation metadata.
 
 Review POST body: {assessment_id,decision,notes}; decisions clear/request_evidence/field_visit_required; 201 returns IDs and timestamp. Observation job body: {parcel_ids,window_start,window_end,source_mode:fixture|gee}; 202 returns {job_id,status}. Assessment/report requests are asynchronous too. Dashboard reads persisted data only. Set pagination/date/export limits and token lifetime before production use.
+
+Assessment requests create a durable `claim_assessment` JobRun before publishing its ID to Celery. GET /jobs/{job_id} returns {id,job_type,status,attempt,error_summary,output_ref}; a succeeded assessment job includes output_ref.assessment_id. Review POST body is {assessment_id,decision,notes}; the assessment must belong to the claim. Every review creates a `review.recorded` audit event in the same transaction.

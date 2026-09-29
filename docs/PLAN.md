@@ -20,7 +20,7 @@ Planning docs, Compose services (including MinIO evidence-bucket initialization 
 | 11 | NDVI timeline/loss marker/coverage | Stored series charts without live GEE |
 | 12 | Integrity and canopy rules | Deterministic explainable flags |
 | 13 | Assessment history/audit base | Immutable versioned reassessment (implemented; DB migration validation pending live database) |
-| 14 | Celery assessment/review | DB-to-UI vertical slice |
+| 14 | Celery assessment/review | DB-to-UI vertical slice (implemented; service-backed Compose run pending) |
 | 15 | Neighborhood/missingness confidence | Sparse data lowers confidence visibly |
 | 16 | Isolation Forest/benchmark skeleton | Fixed-seed output/explanation persists |
 | 17 | Review/audit/PDF/CSV minimums | Field-visit decision audited; freeze starts |
@@ -70,3 +70,4 @@ Day 10 implementation status: the frontend now links queue items to a protected 
 Day 11 implementation status: claim detail renders the persisted NDVI observation series, loss-date marker, valid-pixel coverage and clear-image counts without live GEE calls.
 Day 12 implementation status: a deterministic YAML-driven scorer evaluates claim integrity and canopy-loss mismatch. Flags store their input values, configured threshold and explanation; missing or low-coverage observations reduce confidence and remove the unavailable component from scoring.
 Day 13 implementation status: assessment persistence appends each result with input and configuration hashes and records an assessment.created audit event in the same transaction. Assessment and audit rows reject database UPDATE/DELETE; claim APIs expose assessment and audit history. Existing assessments receive a legacy-unavailable configuration hash during migration.
+Day 14 implementation status: analysts can queue a durable Celery assessment job and inspect its status. The worker records the assessment and audit event transactionally, then attaches the result ID to the job. Claim detail shows score, confidence, version and hashes, detailed flags, missing evidence, and review history; analysts can append clear, request_evidence or field_visit_required decisions, each tied to the displayed assessment and recorded in audit history.

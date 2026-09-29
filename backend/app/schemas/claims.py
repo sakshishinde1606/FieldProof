@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -92,6 +92,7 @@ class ClaimDetailResponse(BaseModel):
     parcel: ParcelEvidenceResponse
     assessment: AssessmentResponse | None = None
     observations: list[ObservationResponse]
+    reviews: list["ReviewResponse"] = Field(default_factory=list)
     disclaimer: str = "Ranking for analyst review; not proof of fraud."
 
 
@@ -106,3 +107,37 @@ class AuditEventResponse(BaseModel):
     occurred_at: datetime
     request_id: str | None = None
     details: dict[str, Any] = Field(default_factory=dict)
+
+
+class ReviewCreate(BaseModel):
+    assessment_id: UUID
+    decision: Literal["clear", "request_evidence", "field_visit_required"]
+    notes: str | None = Field(default=None, max_length=4000)
+
+
+class ReviewResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    claim_id: UUID
+    assessment_id: UUID
+    reviewer_id: UUID
+    decision: str
+    notes: str | None = None
+    created_at: datetime
+
+
+class AssessmentJobResponse(BaseModel):
+    job_id: UUID
+    status: str
+
+
+class JobRunResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    job_type: str
+    status: str
+    attempt: int
+    error_summary: str | None = None
+    output_ref: dict[str, Any] = Field(default_factory=dict)

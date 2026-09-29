@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from geoalchemy2.shape import to_shape
@@ -11,8 +11,9 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import require_role
 from app.db.session import get_db
-from app.models import Assessment, AuditEvent, Claim, Observation, Parcel, User
+from app.models import Assessment, AuditEvent, Claim, JobRun, Observation, Parcel, Review, User
 from app.schemas.claims import (
+    AssessmentJobResponse,
     AssessmentResponse,
     AuditEventResponse,
     ClaimDetailResponse,
@@ -22,7 +23,10 @@ from app.schemas.claims import (
     ObservationResponse,
     ParcelEvidenceResponse,
     QueueAssessmentResponse,
+    ReviewCreate,
+    ReviewResponse,
 )
+from app.services.assessment_service import record_review
 
 router = APIRouter(prefix="/claims", tags=["claims"])
 
@@ -183,11 +187,15 @@ def get_claim(
         .where(Observation.parcel_id == parcel.id)
         .order_by(Observation.window_start, Observation.window_end, Observation.source)
     ).all()
+    reviews = db.scalars(
+        select(Review).where(Review.claim_id == claim.id).order_by(Review.created_at.desc(), Review.id)
+    ).all()
     return ClaimDetailResponse(
         claim=_claim_response(claim),
         parcel=_parcel_response(parcel),
         assessment=_assessment_response(assessment),
         observations=[_observation_response(item) for item in observations],
+        reviews=reviews,
     )
 
 
@@ -219,3 +227,59 @@ def list_claim_audit_events(
         .order_by(AuditEvent.occurred_at.desc(), AuditEvent.id)
     ).all()
     return [AuditEventResponse.model_validate(item) for item in events]
+
+
+@router.post("/{claim_id}/assessments", response_model=AssessmentJobResponse, status_code=status.HTTP_202_ACCEPTED)
+def request_assessment(
+    claim_id: UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_role("analyst", "admin")),
+) -> AssessmentJobResponse:
+    if db.scalar(select(Claim.id).where(Claim.id == claim_id)) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Claim not found")
+    job = JobRun(
+        job_type="claim_assessment",
+        status="queued",
+        idempotency_key=str(uuid4()),
+        input_ref={"claim_id": str(claim_id), "actor_id": str(user.id)},
+        output_ref={},
+    )
+    db.add(job)
+    db.flush()
+    db.commit()
+    from app.worker.tasks import run_assessment_job
+
+    run_assessment_job.delay(str(job.id))
+    return AssessmentJobResponse(job_id=job.id, status=job.status)
+
+
+@router.get("/{claim_id}/reviews", response_model=list[ReviewResponse])
+def list_claim_reviews(
+    claim_id: UUID,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_role("analyst", "admin")),
+) -> list[ReviewResponse]:
+    if db.scalar(select(Claim.id).where(Claim.id == claim_id)) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Claim not found")
+    reviews = db.scalars(
+        select(Review).where(Review.claim_id == claim_id).order_by(Review.created_at.desc(), Review.id)
+    ).all()
+    return [ReviewResponse.model_validate(review) for review in reviews]
+
+
+@router.post("/{claim_id}/reviews", response_model=ReviewResponse, status_code=status.HTTP_201_CREATED)
+def create_claim_review(
+    claim_id: UUID,
+    payload: ReviewCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_role("analyst", "admin")),
+) -> ReviewResponse:
+    if db.scalar(select(Claim.id).where(Claim.id == claim_id)) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Claim not found")
+    try:
+        review = record_review(db, claim_id, payload.assessment_id, user.id, payload.decision, payload.notes)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+    db.commit()
+    db.refresh(review)
+    return ReviewResponse.model_validate(review)
