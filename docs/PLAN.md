@@ -24,7 +24,7 @@ Planning docs, Compose services (including MinIO evidence-bucket initialization 
 | 15 | Neighborhood/missingness confidence | Sparse data lowers confidence visibly (implemented; nearby cohort uses the configured 10 km radius and is unavailable below minimum) |
 | 16 | Isolation Forest/benchmark skeleton | Fixed-seed output/explanation persists (implemented; synthetic archetype skeleton added, no fraud labels) |
 | 17 | Review/audit/PDF/CSV minimums | Field-visit decision audited; freeze starts (PDF evidence and CSV queue exports implemented; feature freeze begins after this day) |
-| 18 | Frozen scope, retry/idempotency/logging | Repeated jobs do not duplicate data |
+| 18 | Frozen scope, retry/idempotency/logging | Repeated jobs do not duplicate data (assessment lifecycle logs and replay checks implemented) |
 | 19 | Backend/PostGIS/GEE fixture tests | Replay needs no live GEE |
 | 20 | Frontend checks and Playwright flow | Queue-to-case-to-review passes |
 | 21 | Scenario metrics and ablation | Precision@K, recall@K, top-decile lift, missing rate and ablation labeled synthetic |
