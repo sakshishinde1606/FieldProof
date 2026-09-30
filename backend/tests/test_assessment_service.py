@@ -26,6 +26,9 @@ class FakeSession:
     def scalars(self, statement):
         return FakeScalars(self.results.pop(0))
 
+    def execute(self, statement):
+        return FakeScalars([])
+
     def add(self, obj):
         self.added.append(obj)
 
@@ -45,7 +48,7 @@ def test_each_assessment_appends_history_and_audit_event():
         claimed_area_ha=3.5,
         claimed_loss_pct=80.0,
     )
-    parcel = SimpleNamespace(id=parcel_id, area_ha=4.0)
+    parcel = SimpleNamespace(id=parcel_id, area_ha=4.0, geom="parcel-geometry")
     observations = [
         SimpleNamespace(
             id=uuid4(),

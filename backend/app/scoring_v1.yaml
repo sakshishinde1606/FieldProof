@@ -40,3 +40,6 @@ missing_data:
   available_weight_renormalize: true
   minimum_available_weight: 0.50
   confidence_cap_when_insufficient: 30
+neighborhood:
+  radius_m: 10000
+  deviation_threshold: 25

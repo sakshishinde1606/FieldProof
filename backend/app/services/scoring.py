@@ -63,10 +63,12 @@ def score_claim(
     observations: list[dict[str, Any]],
     *,
     duplicate_claims: list[dict[str, Any]] | None = None,
+    neighborhood: list[dict[str, Any]] | None = None,
     config: dict[str, Any] | None = None,
 ) -> ScoringResult:
     config = config or load_scoring_config()
     duplicate_claims = duplicate_claims or []
+    neighborhood = neighborhood or []
     rules = config["rules"]
     minimums = config["minimums"]
     weights = config["weights"]
@@ -223,12 +225,53 @@ def score_claim(
         missing_inputs.extend(
             ["canopy_loss_mismatch", *[key for key in canopy_features if key.endswith("observation")]]
         )
+    neighborhood_minimum = int(minimums["neighborhood_cohort"])
+    neighborhood_features: dict[str, Any] = {
+        "status": "unavailable",
+        "neighbor_count": len(neighborhood),
+        "minimum_neighbor_count": neighborhood_minimum,
+    }
+    if len(neighborhood) >= neighborhood_minimum:
+        cohort_losses = sorted(
+            float(item["claimed_loss_pct"]) for item in neighborhood if item.get("claimed_loss_pct") is not None
+        )
+        cohort_areas = sorted(float(item["area_ratio"]) for item in neighborhood if item.get("area_ratio") is not None)
+        if len(cohort_losses) >= neighborhood_minimum and len(cohort_areas) >= neighborhood_minimum:
+            median_loss = cohort_losses[len(cohort_losses) // 2]
+            median_area = cohort_areas[len(cohort_areas) // 2]
+            loss_deviation = abs(float(claim["claimed_loss_pct"]) - median_loss)
+            area_deviation = abs((area_ratio or 0.0) - median_area)
+            threshold = float(config.get("neighborhood", {}).get("deviation_threshold", 25))
+            neighborhood_features = {
+                "status": "available",
+                "neighbor_count": len(neighborhood),
+                "minimum_neighbor_count": neighborhood_minimum,
+                "cohort_median_loss_pct": median_loss,
+                "cohort_median_area_ratio": median_area,
+                "loss_deviation_pct_points": loss_deviation,
+                "area_ratio_deviation": area_deviation,
+            }
+            neighborhood_score = min(100.0, max(loss_deviation / threshold, area_deviation / 0.5) * 100.0)
+            component_scores["neighborhood_anomaly"] = neighborhood_score
+            available_weights["neighborhood_anomaly"] = float(weights["neighborhood_anomaly"])
+            if loss_deviation >= threshold:
+                flags.append(
+                    _flag(
+                        "neighborhood_loss_deviation",
+                        neighborhood_features,
+                        threshold,
+                        "The claimed loss differs from nearby parcel claims by more than the configured comparison threshold. Review local evidence.",
+                    )
+                )
+    else:
+        missing_inputs.append("neighborhood_cohort_below_minimum")
     weight_sum = sum(available_weights.values())
     score = (
         sum(component_scores[key] * weight for key, weight in available_weights.items()) / weight_sum
         if weight_sum
         else 0.0
     )
+    unavailable_component_weight = sum(float(weight) for key, weight in weights.items() if key not in available_weights)
     available_fraction = sum(available_weights.values()) / sum(map(float, weights.values()))
     mean_coverage = (sum(float(item["valid_pixel_pct"]) for item in usable) / len(usable)) if usable else 0.0
     confidence = min(100.0, available_fraction * mean_coverage)
@@ -238,7 +281,9 @@ def score_claim(
     feature_values = {
         "claim_integrity": integrity_features,
         "canopy_loss_mismatch": canopy_features,
+        "neighborhood_anomaly": neighborhood_features,
         "available_weight_fraction": available_fraction,
+        "unavailable_component_weight": unavailable_component_weight,
         "mean_valid_pixel_pct": mean_coverage,
     }
     config_hash = canonical_hash(config)
@@ -250,6 +295,7 @@ def score_claim(
             key=lambda item: (str(item.get("window_start")), str(item.get("window_end")), str(item.get("id", ""))),
         ),
         "duplicate_claims": sorted(duplicate_claims, key=lambda item: str(item.get("id", ""))),
+        "neighborhood": sorted(neighborhood, key=lambda item: str(item.get("id", ""))),
     }
     return ScoringResult(
         round(score, 2),

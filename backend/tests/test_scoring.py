@@ -79,3 +79,17 @@ def test_observed_canopy_decline_does_not_increase_mismatch_score():
     assert (
         observed_decline.component_scores["canopy_loss_mismatch"] < no_decline.component_scores["canopy_loss_mismatch"]
     )
+
+
+def test_neighborhood_component_is_unavailable_below_minimum_and_uses_neighbors_above_it():
+    claim, parcel, observations = example_inputs()
+    sparse = score_claim(
+        claim, parcel, observations, neighborhood=[{"id": "p1", "claimed_loss_pct": 50, "area_ratio": 1}]
+    )
+    assert "neighborhood_anomaly" not in sparse.component_scores
+    assert "neighborhood_cohort_below_minimum" in sparse.missing_inputs
+    cohort = [{"id": str(index), "claimed_loss_pct": 40, "area_ratio": 1} for index in range(8)]
+    result = score_claim(claim, parcel, observations, neighborhood=cohort)
+    assert result.feature_values["neighborhood_anomaly"]["status"] == "available"
+    assert result.feature_values["neighborhood_anomaly"]["neighbor_count"] == 8
+    assert "neighborhood_anomaly" in result.component_scores

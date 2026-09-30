@@ -21,7 +21,7 @@ Planning docs, Compose services (including MinIO evidence-bucket initialization 
 | 12 | Integrity and canopy rules | Deterministic explainable flags |
 | 13 | Assessment history/audit base | Immutable versioned reassessment (implemented; DB migration validation pending live database) |
 | 14 | Celery assessment/review | DB-to-UI vertical slice (implemented; service-backed Compose run pending) |
-| 15 | Neighborhood/missingness confidence | Sparse data lowers confidence visibly |
+| 15 | Neighborhood/missingness confidence | Sparse data lowers confidence visibly (implemented; nearby cohort uses the configured 10 km radius and is unavailable below minimum) |
 | 16 | Isolation Forest/benchmark skeleton | Fixed-seed output/explanation persists |
 | 17 | Review/audit/PDF/CSV minimums | Field-visit decision audited; freeze starts |
 | 18 | Frozen scope, retry/idempotency/logging | Repeated jobs do not duplicate data |

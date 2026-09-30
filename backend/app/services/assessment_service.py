@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Assessment, AuditEvent, Claim, Observation, Parcel, Review
@@ -24,6 +24,20 @@ def assess_claim(db: Session, claim_id: UUID, actor_id: UUID | None = None) -> A
     ).all()
     nearby_claims = db.scalars(
         select(Claim).where(Claim.parcel_id == parcel.id, Claim.id != claim.id).order_by(Claim.id)
+    ).all()
+    nearby_rows = db.execute(
+        select(Claim, Parcel.area_ha)
+        .join(Parcel, Parcel.id == Claim.parcel_id)
+        .where(
+            Claim.id != claim.id,
+            Parcel.id != parcel.id,
+            func.ST_DWithin(
+                func.ST_Transform(Parcel.geom, 32643),
+                func.ST_Transform(parcel.geom, 32643),
+                10000,
+            ),
+        )
+        .order_by(Claim.id)
     ).all()
     claim_values = {
         "id": str(claim.id),
@@ -45,7 +59,22 @@ def assess_claim(db: Session, claim_id: UUID, actor_id: UUID | None = None) -> A
         for item in observations
     ]
     duplicate_values = [{"id": str(item.id), "loss_date": item.loss_date} for item in nearby_claims]
-    result = score_claim(claim_values, parcel_values, observation_values, duplicate_claims=duplicate_values)
+    neighborhood_values = [
+        {
+            "id": str(item.id),
+            "claimed_loss_pct": float(item.claimed_loss_pct),
+            "area_ratio": float(item.claimed_area_ha) / float(area_ha),
+        }
+        for item, area_ha in nearby_rows
+        if float(area_ha) > 0
+    ]
+    result = score_claim(
+        claim_values,
+        parcel_values,
+        observation_values,
+        duplicate_claims=duplicate_values,
+        neighborhood=neighborhood_values,
+    )
     assessment = Assessment(
         claim_id=claim.id,
         score=result.score,
