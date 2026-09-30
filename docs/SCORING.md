@@ -68,3 +68,5 @@ The first deterministic scorer implements the claim-integrity and canopy-loss co
 
 Only available component weights enter the normalized score. Low coverage or missing baseline/post-loss observations make canopy scoring unavailable and lower confidence; they do not create a risk contribution. Configuration and canonical input snapshots receive SHA-256 hashes. The remaining planned components are not implemented in this slice.
 Neighborhood comparisons use other claims within the configured 10 km parcel radius. The cohort count and minimum are stored in assessment features. The component is omitted when the cohort is sparse; that unavailable weight lowers confidence.
+
+Isolation Forest uses the YAML-selected area ratio and claimed loss percentage with the fixed random seed. Assessments persist the model version, anomaly percentile, cohort size and normalized deviation explanations for each input feature. The component stays unavailable below the configured cohort minimum. Benchmark archetypes are synthetic scenario results, not fraud labels or measures of real-world fraud performance.

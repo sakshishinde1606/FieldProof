@@ -93,3 +93,28 @@ def test_neighborhood_component_is_unavailable_below_minimum_and_uses_neighbors_
     assert result.feature_values["neighborhood_anomaly"]["status"] == "available"
     assert result.feature_values["neighborhood_anomaly"]["neighbor_count"] == 8
     assert "neighborhood_anomaly" in result.component_scores
+
+
+def test_isolation_forest_is_fixed_seed_persistable_and_explained():
+    claim, parcel, observations = example_inputs()
+    cohort = [
+        {"id": str(index), "area_ratio": 0.8 + (index % 5) * 0.03, "claimed_loss_pct": 35 + (index % 7)}
+        for index in range(30)
+    ]
+    first = score_claim(claim, parcel, observations, isolation_cohort=cohort)
+    replay = score_claim(claim, parcel, observations, isolation_cohort=cohort)
+    assert first == replay
+    assert first.cohort_percentile is not None
+    assert first.component_scores["isolation_forest"] >= 0
+    details = first.feature_values["isolation_forest"]
+    assert details["status"] == "available"
+    assert details["feature_deviations"]["area_ratio"]["normalized_deviation"] >= 0
+
+
+def test_synthetic_scenario_benchmark_has_archetypes_without_fraud_labels():
+    from app.services.scenario_benchmarks import benchmark_scenarios
+
+    scenarios = benchmark_scenarios()
+    assert len(scenarios) == 6
+    assert all(item["result_type"] == "synthetic scenario result" for item in scenarios)
+    assert all("fraud" not in item for item in scenarios)

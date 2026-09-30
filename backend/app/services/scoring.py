@@ -26,6 +26,8 @@ class ScoringResult:
     scoring_version: str
     config_hash: str
     input_hash: str
+    cohort_percentile: float | None = None
+    model_version: str | None = None
 
 
 def load_scoring_config(path: Path = CONFIG_PATH) -> dict[str, Any]:
@@ -64,11 +66,13 @@ def score_claim(
     *,
     duplicate_claims: list[dict[str, Any]] | None = None,
     neighborhood: list[dict[str, Any]] | None = None,
+    isolation_cohort: list[dict[str, Any]] | None = None,
     config: dict[str, Any] | None = None,
 ) -> ScoringResult:
     config = config or load_scoring_config()
     duplicate_claims = duplicate_claims or []
     neighborhood = neighborhood or []
+    isolation_cohort = isolation_cohort or []
     rules = config["rules"]
     minimums = config["minimums"]
     weights = config["weights"]
@@ -265,6 +269,67 @@ def score_claim(
                 )
     else:
         missing_inputs.append("neighborhood_cohort_below_minimum")
+
+    isolation = config["isolation_forest"]
+    isolation_features = list(isolation["features"])
+    complete_cohort = [
+        item for item in isolation_cohort if all(item.get(feature) is not None for feature in isolation_features)
+    ]
+    anomaly_component: float | None = None
+    cohort_percentile: float | None = None
+    anomaly_details: dict[str, Any] = {
+        "status": "unavailable",
+        "cohort_count": len(complete_cohort),
+        "minimum_cohort_count": int(minimums["isolation_forest_cohort"]),
+        "features": isolation_features,
+    }
+    if isolation.get("enabled") and len(complete_cohort) >= int(minimums["isolation_forest_cohort"]):
+        from sklearn.ensemble import IsolationForest
+
+        target_features = {
+            "area_ratio": area_ratio,
+            "claimed_loss_pct": float(claim["claimed_loss_pct"]),
+        }
+        if all(target_features.get(feature) is not None for feature in isolation_features):
+            matrix = [[float(item[feature]) for feature in isolation_features] for item in complete_cohort]
+            target = [float(target_features[feature]) for feature in isolation_features]
+            detector = IsolationForest(
+                contamination=float(isolation["contamination"]),
+                random_state=int(isolation["random_state"]),
+            ).fit(matrix)
+            scores = [float(value) for value in detector.decision_function(matrix)]
+            target_score = float(detector.decision_function([target])[0])
+            cohort_percentile = round(100.0 * sum(score <= target_score for score in scores) / len(scores), 2)
+            anomaly_component = round(100.0 - cohort_percentile, 2)
+            deviations = {}
+            for index, feature in enumerate(isolation_features):
+                values = [row[index] for row in matrix]
+                center = sorted(values)[len(values) // 2]
+                spread = max(max(values) - min(values), 1e-9)
+                deviations[feature] = {
+                    "value": target[index],
+                    "cohort_median": center,
+                    "normalized_deviation": round(abs(target[index] - center) / spread, 4),
+                    "explanation": (
+                        f"{feature.replace('_', ' ')} is {abs(target[index] - center):.3f} from the nearby cohort median "
+                        f"of {center:.3f}."
+                    ),
+                }
+            anomaly_details = {
+                "status": "available",
+                "cohort_count": len(complete_cohort),
+                "minimum_cohort_count": int(minimums["isolation_forest_cohort"]),
+                "features": isolation_features,
+                "anomaly_percentile": cohort_percentile,
+                "feature_deviations": deviations,
+                "random_state": int(isolation["random_state"]),
+            }
+            component_scores["isolation_forest"] = anomaly_component
+            available_weights["isolation_forest"] = min(
+                float(isolation["max_total_weight"]), float(weights["observation_quality_and_ml"])
+            )
+    if anomaly_component is None:
+        missing_inputs.append("isolation_forest_cohort_unavailable")
     weight_sum = sum(available_weights.values())
     score = (
         sum(component_scores[key] * weight for key, weight in available_weights.items()) / weight_sum
@@ -282,6 +347,7 @@ def score_claim(
         "claim_integrity": integrity_features,
         "canopy_loss_mismatch": canopy_features,
         "neighborhood_anomaly": neighborhood_features,
+        "isolation_forest": anomaly_details,
         "available_weight_fraction": available_fraction,
         "unavailable_component_weight": unavailable_component_weight,
         "mean_valid_pixel_pct": mean_coverage,
@@ -296,6 +362,7 @@ def score_claim(
         ),
         "duplicate_claims": sorted(duplicate_claims, key=lambda item: str(item.get("id", ""))),
         "neighborhood": sorted(neighborhood, key=lambda item: str(item.get("id", ""))),
+        "isolation_cohort": sorted(isolation_cohort, key=lambda item: str(item.get("id", ""))),
     }
     return ScoringResult(
         round(score, 2),
@@ -308,4 +375,6 @@ def score_claim(
         str(config["version"]),
         config_hash,
         canonical_hash(input_snapshot),
+        cohort_percentile,
+        "isolation_forest_2025" if cohort_percentile is not None else None,
     )

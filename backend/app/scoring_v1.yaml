@@ -20,7 +20,7 @@ isolation_forest:
   max_total_weight: 0.18
   contamination: 0.05
   random_state: 2025
-  features: [ndvi_drop, recovery_rate, neighborhood_residual, area_ratio]
+  features: [area_ratio, claimed_loss_pct]
 windows:
   baseline_days: 45
   post_loss_days: 60

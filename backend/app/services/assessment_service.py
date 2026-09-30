@@ -74,6 +74,7 @@ def assess_claim(db: Session, claim_id: UUID, actor_id: UUID | None = None) -> A
         observation_values,
         duplicate_claims=duplicate_values,
         neighborhood=neighborhood_values,
+        isolation_cohort=neighborhood_values,
     )
     assessment = Assessment(
         claim_id=claim.id,
@@ -87,6 +88,8 @@ def assess_claim(db: Session, claim_id: UUID, actor_id: UUID | None = None) -> A
         scoring_version=result.scoring_version,
         config_hash=result.config_hash,
         input_hash=result.input_hash,
+        cohort_percentile=result.cohort_percentile,
+        model_version=result.model_version,
         created_by=actor_id,
     )
     db.add(assessment)
@@ -125,6 +128,8 @@ def assessment_snapshot(assessment: Assessment) -> dict[str, Any]:
         "scoring_version": assessment.scoring_version,
         "config_hash": assessment.config_hash,
         "input_hash": assessment.input_hash,
+        "cohort_percentile": assessment.cohort_percentile,
+        "model_version": assessment.model_version,
     }
 
 

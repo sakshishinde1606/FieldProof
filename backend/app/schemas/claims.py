@@ -35,6 +35,8 @@ class AssessmentResponse(BaseModel):
     scoring_version: str
     config_hash: str
     input_hash: str
+    cohort_percentile: float | None = None
+    model_version: str | None = None
 
 
 class QueueAssessmentResponse(BaseModel):

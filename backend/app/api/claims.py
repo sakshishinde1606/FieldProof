@@ -94,6 +94,8 @@ def _assessment_response(assessment: Assessment | None) -> AssessmentResponse | 
         scoring_version=assessment.scoring_version,
         config_hash=assessment.config_hash,
         input_hash=assessment.input_hash,
+        cohort_percentile=getattr(assessment, "cohort_percentile", None),
+        model_version=getattr(assessment, "model_version", None),
     )
 
 
