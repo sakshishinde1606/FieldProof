@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from csv import DictWriter
+from io import StringIO
 from typing import Any
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from geoalchemy2.shape import to_shape
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
@@ -27,11 +29,70 @@ from app.schemas.claims import (
     ReviewResponse,
 )
 from app.services.assessment_service import record_review
+from app.services.evidence_report import render_evidence_pdf
 
 router = APIRouter(prefix="/claims", tags=["claims"])
 
 CLAIM_STATUSES = {"submitted", "under_review", "closed", "withdrawn"}
 RISK_BANDS = {"low", "medium", "high", "critical"}
+
+
+@router.get("/exports/claims.csv")
+def export_claim_queue_csv(
+    status_filter: str | None = Query(default=None, alias="status"),
+    risk_band: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_role("analyst", "admin")),
+) -> Response:
+    if status_filter is not None and status_filter not in CLAIM_STATUSES:
+        raise HTTPException(status_code=400, detail="Invalid claim status")
+    if risk_band is not None and risk_band not in RISK_BANDS:
+        raise HTTPException(status_code=400, detail="Invalid risk band")
+    statement = _claim_join_statement()
+    if status_filter is not None:
+        statement = statement.where(Claim.status == status_filter)
+    if risk_band is not None:
+        statement = statement.where(Assessment.risk_band == risk_band)
+    rows = db.execute(statement.order_by(Assessment.score.desc().nullslast(), Claim.id).limit(1000)).all()
+    output = StringIO(newline="")
+    columns = [
+        "claim_id",
+        "policy_ref",
+        "parcel_ref",
+        "district",
+        "crop",
+        "loss_date",
+        "claim_date",
+        "status",
+        "score",
+        "risk_band",
+        "confidence",
+        "cohort_percentile",
+    ]
+    writer = DictWriter(output, fieldnames=columns)
+    writer.writeheader()
+    for claim, parcel, assessment in rows:
+        writer.writerow(
+            {
+                "claim_id": claim.id,
+                "policy_ref": claim.policy_ref,
+                "parcel_ref": parcel.parcel_ref,
+                "district": parcel.district,
+                "crop": claim.claimed_crop,
+                "loss_date": claim.loss_date,
+                "claim_date": claim.claim_date,
+                "status": claim.status,
+                "score": assessment.score if assessment else "",
+                "risk_band": assessment.risk_band if assessment else "",
+                "confidence": assessment.confidence if assessment else "",
+                "cohort_percentile": getattr(assessment, "cohort_percentile", None) if assessment else "",
+            }
+        )
+    return Response(
+        output.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=fieldproof-claims.csv"},
+    )
 
 
 def _latest_assessment_at() -> Any:
@@ -198,6 +259,31 @@ def get_claim(
         assessment=_assessment_response(assessment),
         observations=[_observation_response(item) for item in observations],
         reviews=reviews,
+    )
+
+
+@router.get("/{claim_id}/evidence.pdf")
+def download_claim_evidence_pdf(
+    claim_id: UUID,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_role("analyst", "admin")),
+) -> Response:
+    row = db.execute(_claim_join_statement().where(Claim.id == claim_id)).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Claim not found")
+    claim, parcel, assessment = row
+    reviews = db.scalars(select(Review).where(Review.claim_id == claim.id).order_by(Review.created_at, Review.id)).all()
+    review_values = [ReviewResponse.model_validate(review).model_dump(mode="json") for review in reviews]
+    pdf = render_evidence_pdf(
+        _claim_response(claim).model_dump(mode="json"),
+        _parcel_response(parcel).model_dump(mode="json"),
+        _assessment_response(assessment).model_dump(mode="json") if assessment else None,
+        review_values,
+    )
+    return Response(
+        pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename=claim-{claim_id}-evidence.pdf"},
     )
 
 

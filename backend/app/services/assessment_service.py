@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Assessment, AuditEvent, Claim, Observation, Parcel, Review
-from app.services.scoring import score_claim
+from app.services.scoring import load_scoring_config, score_claim
 
 
 def assess_claim(db: Session, claim_id: UUID, actor_id: UUID | None = None) -> Assessment:
@@ -34,10 +34,10 @@ def assess_claim(db: Session, claim_id: UUID, actor_id: UUID | None = None) -> A
             func.ST_DWithin(
                 func.ST_Transform(Parcel.geom, 32643),
                 func.ST_Transform(parcel.geom, 32643),
-                10000,
+                int(load_scoring_config()["neighborhood"]["radius_m"]),
             ),
         )
-        .order_by(Claim.id)
+        .order_by(Claim.parcel_id, Claim.id)
     ).all()
     claim_values = {
         "id": str(claim.id),
@@ -59,15 +59,18 @@ def assess_claim(db: Session, claim_id: UUID, actor_id: UUID | None = None) -> A
         for item in observations
     ]
     duplicate_values = [{"id": str(item.id), "loss_date": item.loss_date} for item in nearby_claims]
-    neighborhood_values = [
-        {
-            "id": str(item.id),
-            "claimed_loss_pct": float(item.claimed_loss_pct),
-            "area_ratio": float(item.claimed_area_ha) / float(area_ha),
-        }
-        for item, area_ha in nearby_rows
-        if float(area_ha) > 0
-    ]
+    neighborhood_by_parcel = {}
+    for item, area_ha in nearby_rows:
+        if float(area_ha) > 0:
+            neighborhood_by_parcel.setdefault(
+                item.parcel_id,
+                {
+                    "id": str(item.parcel_id),
+                    "claimed_loss_pct": float(item.claimed_loss_pct),
+                    "area_ratio": float(item.claimed_area_ha) / float(area_ha),
+                },
+            )
+    neighborhood_values = list(neighborhood_by_parcel.values())
     result = score_claim(
         claim_values,
         parcel_values,

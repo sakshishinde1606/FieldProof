@@ -13,6 +13,7 @@ describe("ClaimQueuePage", () => {
     const fetchMock = vi.fn().mockImplementation((url: string) => new Response(JSON.stringify(url.includes("/auth/me") ? { id: "user-1", email: "analyst@example.test", role: "analyst" } : response), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock); const user = userEvent.setup(); renderQueue();
     await waitFor(() => expect(screen.getByText("SYNTH-C-0001")).toBeInTheDocument()); expect(screen.getByText("87.5")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download CSV" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "SYNTH-C-0001" })).toHaveAttribute("href", "/claims/claim-1");
     await user.selectOptions(screen.getByLabelText("Status"), "submitted"); await user.selectOptions(screen.getByLabelText("Risk band"), "high");
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("status=submitted"), expect.anything())); expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("risk_band=high"), expect.anything());

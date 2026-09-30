@@ -157,6 +157,21 @@ def test_claim_routes_require_analyst_or_admin_role():
     assert response.status_code == 403
 
 
+def test_claim_queue_csv_export_has_score_and_synthetic_safe_columns():
+    _, claim, parcel, assessment, _ = evidence_objects()
+    db = FakeDB((claim, parcel, assessment), [])
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[current_user] = lambda: SimpleNamespace(role="analyst", is_active=True)
+    try:
+        response = TestClient(app).get("/api/v1/claims/exports/claims.csv")
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/csv")
+    assert "cohort_percentile" in response.text
+    assert "SYNTH-C-0001" in response.text
+
+
 def test_claim_assessment_and_audit_history_are_readable():
     claim_id, _, _, assessment, _ = evidence_objects()
     assessment.config_hash = "b" * 64

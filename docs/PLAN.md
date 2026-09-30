@@ -23,7 +23,7 @@ Planning docs, Compose services (including MinIO evidence-bucket initialization 
 | 14 | Celery assessment/review | DB-to-UI vertical slice (implemented; service-backed Compose run pending) |
 | 15 | Neighborhood/missingness confidence | Sparse data lowers confidence visibly (implemented; nearby cohort uses the configured 10 km radius and is unavailable below minimum) |
 | 16 | Isolation Forest/benchmark skeleton | Fixed-seed output/explanation persists (implemented; synthetic archetype skeleton added, no fraud labels) |
-| 17 | Review/audit/PDF/CSV minimums | Field-visit decision audited; freeze starts |
+| 17 | Review/audit/PDF/CSV minimums | Field-visit decision audited; freeze starts (PDF evidence and CSV queue exports implemented; feature freeze begins after this day) |
 | 18 | Frozen scope, retry/idempotency/logging | Repeated jobs do not duplicate data |
 | 19 | Backend/PostGIS/GEE fixture tests | Replay needs no live GEE |
 | 20 | Frontend checks and Playwright flow | Queue-to-case-to-review passes |

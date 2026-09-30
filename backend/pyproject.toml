@@ -9,9 +9,9 @@ description = "Explainable crop-insurance claim-risk triage"
 requires-python = ">=3.12,<3.14"
 dependencies = [
   "alembic>=1.13,<2", "celery[redis]>=5.4,<6", "earthengine-api>=1.5,<2",
-  "fastapi>=0.115,<1", "geoalchemy2>=0.15,<1", "minio>=7.2,<8", "scikit-learn>=1.5,<2",
+  "fastapi>=0.115,<1", "geoalchemy2>=0.15,<1", "jinja2>=3.1,<4", "minio>=7.2,<8", "scikit-learn>=1.5,<2",
   "psycopg[binary]>=3.2,<4", "pydantic-settings>=2.6,<3", "pwdlib[argon2]>=0.2,<1",
-  "pyjwt>=2.9,<3", "pyyaml>=6.0,<7", "shapely>=2.0,<3", "sqlalchemy>=2.0,<3", "uvicorn[standard]>=0.32,<1"
+  "pyjwt>=2.9,<3", "pyyaml>=6.0,<7", "shapely>=2.0,<3", "sqlalchemy>=2.0,<3", "weasyprint>=62,<70", "uvicorn[standard]>=0.32,<1"
 ]
 [project.optional-dependencies]
 dev = ["httpx>=0.27,<1", "pytest>=8,<9", "ruff>=0.8,<1"]

@@ -59,6 +59,28 @@ export async function requestAssessment(token: string, claimId: string): Promise
   return parseResponse(response);
 }
 
+async function downloadFile(token: string, path: string, filename: string): Promise<void> {
+  const response = await fetch(API_BASE + path, { headers: { Authorization: "Bearer " + token } });
+  if (!response.ok) throw new ApiError(response.status, "Download failed");
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export function downloadClaimReport(token: string, claimId: string): Promise<void> {
+  return downloadFile(token, "/claims/" + claimId + "/evidence.pdf", "claim-evidence.pdf");
+}
+
+export function downloadClaimQueue(token: string, filters: { status?: string; riskBand?: string } = {}): Promise<void> {
+  const params = new URLSearchParams();
+  if (filters.status) params.set("status", filters.status);
+  if (filters.riskBand) params.set("risk_band", filters.riskBand);
+  return downloadFile(token, "/claims/exports/claims.csv" + (params.size ? "?" + params.toString() : ""), "fieldproof-claims.csv");
+}
+
 export async function getJob(token: string, jobId: string): Promise<JobRun> {
   const response = await fetch(API_BASE + "/jobs/" + jobId, { headers: { Authorization: "Bearer " + token } });
   return parseResponse(response);
