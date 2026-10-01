@@ -9,3 +9,5 @@ backend/.earthengine/
 gee-spike-result.json
 node_modules/
 dist/
+frontend/test-results/
+frontend/playwright-report/
