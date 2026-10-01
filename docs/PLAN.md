@@ -26,7 +26,7 @@ Planning docs, Compose services (including MinIO evidence-bucket initialization 
 | 17 | Review/audit/PDF/CSV minimums | Field-visit decision audited; freeze starts (PDF evidence and CSV queue exports implemented; feature freeze begins after this day) |
 | 18 | Frozen scope, retry/idempotency/logging | Repeated jobs do not duplicate data (assessment lifecycle logs and replay checks implemented) |
 | 19 | Backend/PostGIS/GEE fixture tests | Replay needs no live GEE (fixture replay coverage is offline; optional PostGIS smoke test skips without `FIELDPROOF_TEST_DATABASE_URL`) |
-| 20 | Frontend checks and Playwright flow | Queue-to-case-to-review passes |
+| 20 | Frontend checks and Playwright flow | Queue-to-case-to-review passes (implemented; mocked Microsoft Edge run passes) |
 | 21 | Scenario metrics and ablation | Precision@K, recall@K, top-decile lift, missing rate and ablation labeled synthetic |
 | 22 | GitHub Actions | Lint/tests/build/Docker pass |
 | 23 | Readiness/auth/report/export hardening | Operator diagnoses job/dependency failures |
@@ -74,3 +74,4 @@ Day 14 implementation status: analysts can queue a durable Celery assessment job
 Day 18 implementation status: assessment workers emit structured lifecycle events and terminal redelivery returns the stored result without rerunning scoring. Observation batch reruns retain their deterministic job key, unique-window upsert and no-write completed-job replay. Unit tests verify assessment redelivery and observation batch replay; live queue/database concurrency remains pending integration services.
 Day 19 implementation status: PostGIS coverage checks geographic-to-projected transformation and neighborhood distance when a test database URL is configured, otherwise it skips. Existing API tests exercise claim reads, review audit writes, role checks and validation through FastAPI's test client. Fixture/replay tests run against in-memory cache and deterministic JSON fixtures without Earth Engine credentials or live GEE.
 Day 19 follow-up: the API suite also checks export authorization, while fixture replay explicitly fails the test if a cached replay attempts to initialize Earth Engine.
+Day 20 implementation status: frontend unit tests, lint and production build pass. A Playwright flow uses mocked authentication, queue, detail and review API responses to log in, open a seeded-style case, and record a field-visit review; Microsoft Edge is used because the bundled browser download is unavailable behind the local registry certificate. Vitest and ESLint exclude Playwright specs/output.
