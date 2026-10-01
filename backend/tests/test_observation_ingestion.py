@@ -332,6 +332,15 @@ def test_fixture_then_replay_uses_same_cached_raw_response(tmp_path: Path) -> No
     assert replay.observations == first.observations
 
 
+def test_cached_replay_does_not_initialize_or_call_live_gee(tmp_path: Path, monkeypatch) -> None:
+    adapter = FixtureReplayAdapter(fixture_file(tmp_path), MemoryCache())
+    adapter.fetch("P-1", mode="fixture")
+    monkeypatch.setattr(adapter, "_load_gee", lambda: (_ for _ in ()).throw(AssertionError("live GEE called")))
+    replay = adapter.fetch("P-1", mode="replay")
+    assert replay.cache_hit is True
+    assert replay.observations[0].mean_ndvi == 0.6
+
+
 def parcel_geometry() -> dict:
     return {
         "type": "Polygon",

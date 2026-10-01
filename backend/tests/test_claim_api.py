@@ -172,6 +172,19 @@ def test_claim_queue_csv_export_has_score_and_synthetic_safe_columns():
     assert "SYNTH-C-0001" in response.text
 
 
+def test_export_routes_require_analyst_or_admin_role():
+    _, claim, parcel, assessment, _ = evidence_objects()
+    db = FakeDB((claim, parcel, assessment), [])
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[current_user] = lambda: SimpleNamespace(role="reviewer", is_active=True)
+    try:
+        response = TestClient(app).get("/api/v1/claims/exports/claims.csv")
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 403
+    assert db.statements == []
+
+
 def test_claim_assessment_and_audit_history_are_readable():
     claim_id, _, _, assessment, _ = evidence_objects()
     assessment.config_hash = "b" * 64
