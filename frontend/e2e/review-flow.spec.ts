@@ -18,6 +18,16 @@ test("analyst signs in, opens a ranked claim, and records a field visit review",
       latest_assessment: { id: assessmentId, score: 82, risk_band: "critical", confidence: 91, scoring_version: "2024-25.1", assessed_at: "2025-03-01T00:00:00Z" },
     }], next_cursor: null } });
   });
+  await page.route("**/api/v1/benchmarks/scenarios", async (route) => {
+    await route.fulfill({ json: {
+      result_type: "synthetic scenario results",
+      disclaimer: "Ranking, not proof of fraud. These synthetic scenario results are not real-world fraud accuracy.",
+      target_definition: "Synthetic review-priority archetypes indicate discrepancies for analyst verification; they are not fraud labels.",
+      interpretation_note: "Identical ablation metrics do not estimate operational performance.",
+      scoring_version: "2024-25.1", scenario_count: 6, review_priority_count: 5, missing_data_rate: 0.3333,
+      metrics: { k: 3, precision_at_k: 1, recall_at_k: 0.6, top_decile_lift: 1.2 }, component_ablation: {}, scenarios: [],
+    } });
+  });
   await page.route(`**/api/v1/claims/${claimId}`, async (route) => {
     await route.fulfill({ json: {
       claim: { id: claimId, policy_ref: "SYNTH-C-0001", parcel_id: "parcel-1", claimed_crop: "wheat", loss_date: "2025-02-01", claim_date: "2025-02-04", claimed_area_ha: 4, claimed_loss_pct: 90, status: "submitted", source_ref: null },
@@ -37,6 +47,7 @@ test("analyst signs in, opens a ranked claim, and records a field visit review",
   await page.goto("/login");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Claim ranking queue" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Scenario benchmark" })).toBeVisible();
   await page.getByRole("link", { name: "SYNTH-C-0001" }).click();
   await expect(page.getByText("canopy loss not observed")).toBeVisible();
   await page.getByLabel("Decision").selectOption("field_visit_required");

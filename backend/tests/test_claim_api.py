@@ -157,6 +157,22 @@ def test_claim_routes_require_analyst_or_admin_role():
     assert response.status_code == 403
 
 
+def test_scenario_benchmark_api_returns_synthetic_metrics_to_analysts():
+    app.dependency_overrides[current_user] = lambda: SimpleNamespace(role="analyst", is_active=True)
+    try:
+        response = TestClient(app).get("/api/v1/benchmarks/scenarios")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["result_type"] == "synthetic scenario results"
+    assert payload["metrics"]["precision_at_k"] == 1.0
+    assert payload["missing_data_rate"] == 0.1667
+    assert "not real-world fraud accuracy" in payload["disclaimer"]
+    assert "do not estimate operational performance" in payload["interpretation_note"]
+
+
 def test_claim_queue_csv_export_has_score_and_synthetic_safe_columns():
     _, claim, parcel, assessment, _ = evidence_objects()
     db = FakeDB((claim, parcel, assessment), [])

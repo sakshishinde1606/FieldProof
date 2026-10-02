@@ -1,161 +1,148 @@
-"""Deterministic ranking metrics over synthetic review scenarios."""
+"""Offline synthetic fixtures evaluated by the production scorer."""
 
 from __future__ import annotations
 
 from math import ceil
 from typing import Any
 
-from app.services.scoring import load_scoring_config
+from app.services.scoring import canonical_hash, load_scoring_config, score_claim
 
 COMPONENTS = ("claim_integrity", "canopy_loss_mismatch", "neighborhood_anomaly", "isolation_forest")
-_CONFIG = load_scoring_config()
-_ISOLATION_WEIGHT = min(
-    float(_CONFIG["isolation_forest"]["max_total_weight"]), float(_CONFIG["weights"]["observation_quality_and_ml"])
-)
-WEIGHTS = {
-    "claim_integrity": float(_CONFIG["weights"]["claim_integrity"]),
-    "canopy_loss_mismatch": float(_CONFIG["weights"]["canopy_loss_mismatch"]),
-    "neighborhood_anomaly": float(_CONFIG["weights"]["neighborhood_anomaly"]),
-    "isolation_forest": _ISOLATION_WEIGHT,
-}
-
-# Values are synthetic component scores on the scorer's 0-100 range. A missing
-# component is unavailable evidence, so its weight is removed and the remainder
-# is renormalized for that scenario. Review priority is not a fraud label.
-SCENARIO_ARCHETYPES: tuple[dict[str, Any], ...] = (
-    {
-        "scenario_id": "synthetic-duplicate-claim",
-        "archetype": "duplicate claim",
-        "review_priority": True,
-        "components": {
-            "claim_integrity": 95,
-            "canopy_loss_mismatch": 40,
-            "neighborhood_anomaly": 55,
-            "isolation_forest": 90,
-        },
-    },
-    {
-        "scenario_id": "synthetic-overclaimed-acreage",
-        "archetype": "overclaimed acreage",
-        "review_priority": True,
-        "components": {
-            "claim_integrity": 100,
-            "canopy_loss_mismatch": 20,
-            "neighborhood_anomaly": 75,
-            "isolation_forest": 90,
-        },
-    },
-    {
-        "scenario_id": "synthetic-loss-outside-window",
-        "archetype": "loss outside window",
-        "review_priority": True,
-        "components": {
-            "claim_integrity": 90,
-            "canopy_loss_mismatch": None,
-            "neighborhood_anomaly": 35,
-            "isolation_forest": 65,
-        },
-    },
-    {
-        "scenario_id": "synthetic-healthy-canopy-total-loss",
-        "archetype": "healthy canopy after claimed total loss",
-        "review_priority": True,
-        "components": {
-            "claim_integrity": 25,
-            "canopy_loss_mismatch": 100,
-            "neighborhood_anomaly": 50,
-            "isolation_forest": 85,
-        },
-    },
-    {
-        "scenario_id": "synthetic-invalid-date",
-        "archetype": "invalid date",
-        "review_priority": True,
-        "components": {
-            "claim_integrity": 100,
-            "canopy_loss_mismatch": None,
-            "neighborhood_anomaly": 40,
-            "isolation_forest": 60,
-        },
-    },
-    {
-        "scenario_id": "synthetic-legitimate-weather-loss",
-        "archetype": "legitimate weather loss",
-        "review_priority": False,
-        "components": {
-            "claim_integrity": 5,
-            "canopy_loss_mismatch": 5,
-            "neighborhood_anomaly": 10,
-            "isolation_forest": 5,
-        },
-    },
+WEIGHT_KEYS = {"isolation_forest": "observation_quality_and_ml"}
+ARCHETYPES = (
+    "duplicate claim",
+    "overclaimed acreage",
+    "loss outside window",
+    "healthy canopy after claimed total loss",
+    "invalid date",
+    "legitimate weather loss",
 )
 
 
-def _score(scenario: dict[str, Any], excluded: str | None = None) -> float:
-    available = [
-        (name, weight)
-        for name, weight in WEIGHTS.items()
-        if name != excluded and scenario["components"].get(name) is not None
+def scenario_inputs() -> list[dict[str, Any]]:
+    """Fixed synthetic evidence; priority targets are independent of scoring."""
+    cohort = [
+        {"id": f"neighbor-{i:02}", "area_ratio": 0.9 + (i % 7) * 0.025, "claimed_loss_pct": 60 + i % 11}
+        for i in range(40)
     ]
-    total_weight = sum(weight for _, weight in available)
-    if not total_weight:
-        return 0.0
-    return sum(float(scenario["components"][name]) * weight for name, weight in available) / total_weight
+    scenarios = []
+    for index, archetype in enumerate(ARCHETYPES):
+        claim = {
+            "id": f"synthetic-{index}",
+            "loss_date": "2025-02-01",
+            "claim_date": "2025-02-05",
+            "claimed_area_ha": 4.0,
+            "claimed_loss_pct": 80.0,
+        }
+        observations = [
+            {
+                "id": "baseline",
+                "window_start": "2025-01-01",
+                "window_end": "2025-01-15",
+                "mean_ndvi": 0.75,
+                "valid_pixel_pct": 95.0,
+            },
+            {
+                "id": "post-loss",
+                "window_start": "2025-02-05",
+                "window_end": "2025-02-15",
+                "mean_ndvi": 0.30,
+                "valid_pixel_pct": 95.0,
+            },
+        ]
+        duplicates = []
+        if archetype == "duplicate claim":
+            duplicates = [{"id": "other-claim", "loss_date": "2025-02-02"}]
+        elif archetype == "overclaimed acreage":
+            claim["claimed_area_ha"] = 7.0
+        elif archetype == "loss outside window":
+            claim["loss_date"] = "2025-03-01"
+            claim["claim_date"] = "2025-03-05"
+        elif archetype == "healthy canopy after claimed total loss":
+            claim["claimed_loss_pct"] = 100.0
+            observations[1]["mean_ndvi"] = 0.74
+        elif archetype == "invalid date":
+            # Valid ISO dates, but invalid chronology: claim filed before loss.
+            claim["claim_date"] = "2025-01-01"
+        scenarios.append(
+            {
+                "scenario_id": f"synthetic-{index}",
+                "archetype": archetype,
+                "review_priority": archetype != "legitimate weather loss",
+                "inputs": {
+                    "claim": claim,
+                    "parcel": {"area_ha": 4.0},
+                    "observations": observations,
+                    "duplicate_claims": duplicates,
+                    "neighborhood": cohort,
+                    "isolation_cohort": cohort,
+                },
+            }
+        )
+    return scenarios
 
 
-def _rank(scenarios: list[dict[str, Any]], excluded: str | None = None) -> list[dict[str, Any]]:
-    ranked = [{**item, "score": round(_score(item, excluded), 2)} for item in scenarios]
+def _rank(scenarios: list[dict[str, Any]], weights: dict[str, float], excluded: str | None = None):
+    ranked = []
+    for item in scenarios:
+        available = {name: weights[name] for name in item["components"] if name != excluded}
+        total = sum(available.values())
+        score = sum(item["components"][name] * weight for name, weight in available.items()) / total
+        ranked.append({**item, "score": round(score, 2)})
     return sorted(ranked, key=lambda item: (-item["score"], item["scenario_id"]))
 
 
 def _metrics(ranked: list[dict[str, Any]], k: int) -> dict[str, float | int]:
-    priority_count = sum(bool(item["review_priority"]) for item in ranked)
-    top_k = ranked[: min(k, len(ranked))]
-    top_decile_count = max(1, ceil(len(ranked) / 10)) if ranked else 0
-    top_decile = ranked[:top_decile_count]
-    precision = sum(bool(item["review_priority"]) for item in top_k) / len(top_k) if top_k else 0.0
-    recall = sum(bool(item["review_priority"]) for item in top_k) / priority_count if priority_count else 0.0
-    prevalence = priority_count / len(ranked) if ranked else 0.0
-    decile_precision = (
-        sum(bool(item["review_priority"]) for item in top_decile) / len(top_decile) if top_decile else 0.0
-    )
+    priority_count = sum(item["review_priority"] for item in ranked)
+    selected = ranked[:k]
+    hits = sum(item["review_priority"] for item in selected)
+    decile = ranked[: max(1, ceil(len(ranked) / 10))]
+    prevalence = priority_count / len(ranked)
     return {
-        "k": len(top_k),
-        "precision_at_k": round(precision, 4),
-        "recall_at_k": round(recall, 4),
-        "top_decile_lift": round(decile_precision / prevalence, 4) if prevalence else 0.0,
+        "k": len(selected),
+        "precision_at_k": round(hits / len(selected), 4),
+        "recall_at_k": round(hits / priority_count, 4),
+        "top_decile_lift": round(sum(item["review_priority"] for item in decile) / len(decile) / prevalence, 4),
     }
 
 
 def benchmark_scenarios(k: int = 3) -> dict[str, Any]:
-    """Calculate deterministic synthetic review-priority ranking metrics."""
+    """Evaluate stored synthetic inputs, then ablate one score component at a time."""
     if k < 1:
         raise ValueError("k must be positive")
-    ranked = _rank(list(SCENARIO_ARCHETYPES))
-    ablation = {
-        component: _metrics(_rank(list(SCENARIO_ARCHETYPES), excluded=component), k) for component in COMPONENTS
-    }
-    missing_scenarios = sum(any(score is None for score in item["components"].values()) for item in SCENARIO_ARCHETYPES)
-    total = len(ranked)
+    config = load_scoring_config()
+    weights = {name: float(config["weights"][WEIGHT_KEYS.get(name, name)]) for name in COMPONENTS}
+    weights["isolation_forest"] = min(weights["isolation_forest"], config["isolation_forest"]["max_total_weight"])
+    evaluated = []
+    for scenario in scenario_inputs():
+        result = score_claim(**scenario["inputs"], config=config)
+        evaluated.append(
+            {
+                "scenario_id": scenario["scenario_id"],
+                "archetype": scenario["archetype"],
+                "review_priority": scenario["review_priority"],
+                "score": result.score,
+                "components": result.component_scores,
+                "confidence": result.confidence,
+                "input_hash": result.input_hash,
+                "missing_components": [name for name in COMPONENTS if name not in result.component_scores],
+                "missing_inputs": result.missing_inputs,
+                "flag_codes": [flag["code"] for flag in result.flags],
+            }
+        )
+    ranked = sorted(evaluated, key=lambda item: (-item["score"], item["scenario_id"]))
+    ablation = {name: _metrics(_rank(evaluated, weights, excluded=name), k) for name in COMPONENTS}
     return {
         "result_type": "synthetic scenario results",
         "disclaimer": "Ranking, not proof of fraud. These synthetic scenario results are not real-world fraud accuracy.",
-        "target_definition": "Synthetic review-priority archetypes indicate discrepancies for analyst verification; they are not fraud labels.",
-        "scoring_version": str(_CONFIG["version"]),
-        "scenario_count": total,
-        "review_priority_count": sum(bool(item["review_priority"]) for item in ranked),
-        "missing_data_rate": round(missing_scenarios / total, 4) if total else 0.0,
+        "target_definition": "Five synthetic discrepancies require analyst verification; the weather-loss control does not. These are not fraud labels.",
+        "interpretation_note": "Six fixtures and one control do not estimate operational performance. Top decile uses ceil(N/10); missing-data rate is the fraction with any unavailable component. Ablation removes one component and renormalizes the remaining weights.",
+        "scoring_version": str(config["version"]),
+        "config_hash": canonical_hash(config),
+        "scenario_count": len(ranked),
+        "review_priority_count": sum(item["review_priority"] for item in ranked),
+        "missing_data_rate": round(sum(bool(item["missing_components"]) for item in ranked) / len(ranked), 4),
         "metrics": _metrics(ranked, k),
         "component_ablation": ablation,
-        "scenarios": [
-            {
-                "scenario_id": item["scenario_id"],
-                "archetype": item["archetype"],
-                "review_priority": item["review_priority"],
-                "score": item["score"],
-                "missing_components": [name for name, score in item["components"].items() if score is None],
-            }
-            for item in ranked
-        ],
+        "scenarios": ranked,
     }

@@ -119,7 +119,7 @@ def test_synthetic_scenario_benchmark_has_archetypes_without_fraud_labels():
     assert result["result_type"] == "synthetic scenario results"
     assert result["scenario_count"] == 6
     assert result["review_priority_count"] == 5
-    assert result["missing_data_rate"] == 0.3333
+    assert result["missing_data_rate"] == 0.1667
     assert result["metrics"] == {"k": 3, "precision_at_k": 1.0, "recall_at_k": 0.6, "top_decile_lift": 1.2}
     assert set(result["component_ablation"]) == {
         "claim_integrity",
@@ -137,6 +137,7 @@ def test_synthetic_scenario_benchmark_has_archetypes_without_fraud_labels():
     }
     assert all("fraud" not in item for item in result["scenarios"])
     assert "not real-world fraud accuracy" in result["disclaimer"]
+    assert "do not estimate operational performance" in result["interpretation_note"]
 
 
 def test_synthetic_benchmark_requires_positive_k():
@@ -146,3 +147,27 @@ def test_synthetic_benchmark_requires_positive_k():
 
     with pytest.raises(ValueError, match="k must be positive"):
         benchmark_scenarios(k=0)
+
+
+def test_benchmark_scores_production_fixtures_and_excludes_missing_evidence():
+    from app.services.scenario_benchmarks import benchmark_scenarios, scenario_inputs
+
+    report = benchmark_scenarios()
+    actual = {item["scenario_id"]: item for item in report["scenarios"]}
+    for scenario in scenario_inputs():
+        expected = score_claim(**scenario["inputs"])
+        item = actual[scenario["scenario_id"]]
+        assert item["score"] == expected.score
+        assert item["components"] == expected.component_scores
+        assert item["input_hash"] == expected.input_hash
+    outside = next(item for item in actual.values() if item["archetype"] == "loss outside window")
+    control = next(item for item in actual.values() if item["archetype"] == "legitimate weather loss")
+    assert outside["missing_components"] == ["canopy_loss_mismatch"]
+    assert outside["confidence"] < control["confidence"]
+
+
+def test_benchmark_metrics_use_review_targets_at_ranked_positions():
+    from app.services.scenario_benchmarks import _metrics
+
+    ranked = [{"review_priority": value} for value in [False, True, False, True]]
+    assert _metrics(ranked, 2) == {"k": 2, "precision_at_k": 0.5, "recall_at_k": 0.5, "top_decile_lift": 0.0}

@@ -6,6 +6,8 @@ export type User = { id: string; email: string; role: "analyst" | "admin" };
 export type QueueAssessment = { id: string; score: number; risk_band: string; confidence: number; scoring_version: string; assessed_at: string };
 export type ClaimQueueItem = { id: string; policy_ref: string; parcel_id: string; district: string; claimed_crop: string; loss_date: string; claim_date: string; status: string; latest_assessment: QueueAssessment | null };
 export type ClaimQueueResponse = { items: ClaimQueueItem[]; next_cursor: string | null };
+export type BenchmarkMetrics = { k: number; precision_at_k: number; recall_at_k: number; top_decile_lift: number };
+export type ScenarioBenchmark = { result_type: string; disclaimer: string; target_definition: string; interpretation_note: string; scoring_version: string; scenario_count: number; review_priority_count: number; missing_data_rate: number; metrics: BenchmarkMetrics; component_ablation: Record<string, BenchmarkMetrics>; scenarios: { scenario_id: string; archetype: string; review_priority: boolean; score: number; missing_components: string[] }[] };
 export type Claim = { id: string; policy_ref: string; parcel_id: string; claimed_crop: string; loss_date: string; claim_date: string; claimed_area_ha: number; claimed_loss_pct: number; status: string; source_ref: string | null };
 export type ParcelEvidence = { id: string; parcel_ref: string; geometry: Polygon | MultiPolygon; area_ha: number; district: string; crop: string; season: string };
 export type AssessmentFlag = { code: string; severity: string; feature_values: Record<string, unknown>; threshold: number | Record<string, number>; explanation: string };
@@ -47,6 +49,11 @@ export async function getClaims(token: string, filters: ClaimFilters): Promise<C
   if (filters.cursor) params.set("cursor", filters.cursor);
   const response = await fetch(API_BASE + "/claims?" + params.toString(), { headers: { Authorization: "Bearer " + token } });
   return parseResponse<ClaimQueueResponse>(response);
+}
+
+export async function getScenarioBenchmark(token: string): Promise<ScenarioBenchmark> {
+  const response = await fetch(API_BASE + "/benchmarks/scenarios", { headers: { Authorization: "Bearer " + token } });
+  return parseResponse<ScenarioBenchmark>(response);
 }
 
 export async function getClaim(token: string, claimId: string): Promise<ClaimDetailResponse> {
