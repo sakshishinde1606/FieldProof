@@ -114,7 +114,35 @@ def test_isolation_forest_is_fixed_seed_persistable_and_explained():
 def test_synthetic_scenario_benchmark_has_archetypes_without_fraud_labels():
     from app.services.scenario_benchmarks import benchmark_scenarios
 
-    scenarios = benchmark_scenarios()
-    assert len(scenarios) == 6
-    assert all(item["result_type"] == "synthetic scenario result" for item in scenarios)
-    assert all("fraud" not in item for item in scenarios)
+    result = benchmark_scenarios()
+    assert result == benchmark_scenarios()
+    assert result["result_type"] == "synthetic scenario results"
+    assert result["scenario_count"] == 6
+    assert result["review_priority_count"] == 5
+    assert result["missing_data_rate"] == 0.3333
+    assert result["metrics"] == {"k": 3, "precision_at_k": 1.0, "recall_at_k": 0.6, "top_decile_lift": 1.2}
+    assert set(result["component_ablation"]) == {
+        "claim_integrity",
+        "canopy_loss_mismatch",
+        "neighborhood_anomaly",
+        "isolation_forest",
+    }
+    assert {item["archetype"] for item in result["scenarios"]} == {
+        "duplicate claim",
+        "overclaimed acreage",
+        "loss outside window",
+        "healthy canopy after claimed total loss",
+        "invalid date",
+        "legitimate weather loss",
+    }
+    assert all("fraud" not in item for item in result["scenarios"])
+    assert "not real-world fraud accuracy" in result["disclaimer"]
+
+
+def test_synthetic_benchmark_requires_positive_k():
+    import pytest
+
+    from app.services.scenario_benchmarks import benchmark_scenarios
+
+    with pytest.raises(ValueError, match="k must be positive"):
+        benchmark_scenarios(k=0)
