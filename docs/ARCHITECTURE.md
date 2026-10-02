@@ -5,6 +5,8 @@ A scheduled or admin-triggered batch job enters Redis/Celery. A worker calls the
 
 Weather (CHIRPS or ERA5-Land) is optional after Sentinel-2 works, behind the same batch/cache/persistence pattern.
 
+Compose uses Chainguard's `cgr.dev/chainguard/minio:latest` image for both MinIO services.
+
 Docker Compose runs PostGIS, Redis, MinIO, a one-shot `minio-init` container, the API, Celery worker, and scheduler. `minio-init` waits for MinIO, then creates the persistent `fieldproof-evidence` bucket idempotently; API and worker services wait for that setup job to complete. The API container reports healthy after its `/health` endpoint responds. `backend/.dockerignore` excludes local environments, credentials, Git metadata, and Python/test caches from the image build context.
 
 ## System diagram

@@ -5,6 +5,8 @@ One developer, 25–30 focused hours/week, five workdays/week. Scope: one region
 ## Current status (Week 1)
 Planning docs, Compose services (including MinIO evidence-bucket initialization and API health check), backend image ignore rules, FastAPI/JWT skeleton, SQLAlchemy schema, Alembic initial migration, deterministic synthetic seed/import commands, Day 5 fixture/replay adapter with MinIO raw cache and observation upsert, Day 6 live Sentinel-2 adapter path, Day 7 batch reduceRegions ingestion with JobRun idempotency, initial scoring YAML and one-parcel GEE spike script are scaffolded. The live path has mocked Earth Engine coverage tests; authoritative parcel GeoJSON, Earth Engine project/auth, and a real imagery run are still needed. Synthetic seed geometries are illustrative only and are not suitable GEE inputs. Backend unit tests cover fixture/replay, mocked live GEE, batch reduceRegions and partial failure behavior; Ruff lint/format and offline Alembic SQL generation pass. Docker is unavailable in this environment, so Compose validation, image builds, and container-backed migration/seed validation remain pending. Live MinIO, PostGIS, and Earth Engine execution remain untested.
 
+Compose MinIO images now come from Chainguard at `cgr.dev/chainguard/minio:latest`.
+
 | Day | Work | Exit criterion |
 |---|---|---|
 | 1 | GEE spike, boundaries/CRS, one-parcel pipeline | Checklist and go/no-go recorded |

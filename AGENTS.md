@@ -12,6 +12,8 @@ FieldProof output is ranking, not proof of fraud. It prioritizes claims for anal
 ## Conventions and commands
 Keep API, domain/scoring, persistence, ingestion, workers and UI separate. Keep GEE behind a batch adapter with fixture/replay mode. Use typed schemas, UTC timestamps, migrations, stable IDs, structured logs, explicit feature units and CRS. Cache raw GEE responses in MinIO and derived observations in PostGIS. Demo data contains no claimant PII. Missing data is not zero risk.
 
+Compose uses Chainguard's `cgr.dev/chainguard/minio:latest` image for the MinIO server and initialization service.
+
 Install Python dependencies with python -m pip install -e "backend[dev]". Planned commands: docker compose up --build (Compose initializes the `fieldproof-evidence` MinIO bucket before API/worker start); docker compose exec api alembic upgrade head; docker compose exec api python -m app.cli seed-demo; ruff check backend; ruff format --check backend; python -m pytest backend/tests. The API `/health` check is container liveness; `/ready` checks database connectivity. Frontend checks: npm run lint, npm test, npm run build, npm run test:e2e (Playwright Chromium). CI runs lint, tests, frontend checks/build and Docker builds. Tests and demo support GEE fixture/replay; no live Earth Engine calls in CI.
 
 ## Scope
