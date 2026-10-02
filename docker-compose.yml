@@ -1,7 +1,7 @@
 services:
   db:
     image: postgis/postgis:16-3.4
-    env_file: { path: .env, required: false }
+    env_file: .env
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-fieldproof}
       POSTGRES_USER: ${POSTGRES_USER:-fieldproof}
@@ -47,7 +47,7 @@ services:
     restart: "no"
   api:
     build: ./backend
-    env_file: { path: .env, required: false }
+    env_file: .env
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://fieldproof:fieldproof-local-only@db:5432/fieldproof}
       REDIS_URL: redis://redis:6379/0
@@ -79,7 +79,7 @@ services:
       api: { condition: service_healthy }
   worker:
     build: ./backend
-    env_file: { path: .env, required: false }
+    env_file: .env
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://fieldproof:fieldproof-local-only@db:5432/fieldproof}
       REDIS_URL: redis://redis:6379/0
@@ -97,7 +97,7 @@ services:
     command: celery -A app.worker.celery_app worker --loglevel=INFO
   scheduler:
     build: ./backend
-    env_file: { path: .env, required: false }
+    env_file: .env
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://fieldproof:fieldproof-local-only@db:5432/fieldproof}
       REDIS_URL: redis://redis:6379/0

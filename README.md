@@ -4,7 +4,7 @@ Explainable crop-insurance claim triage for analyst review. The score is ranking
 
 ## Local setup
 1. Install Docker Compose and Python 3.12.
-2. Copy .env.example to .env and change local demo secrets before sharing the machine or exposing ports. Compose reads these values.
+2. Create `.env` first by copying `.env.example` to `.env`, then change local demo secrets before sharing the machine or exposing ports. Compose reads these values.
 3. Start services with docker compose up --build.
 4. In another terminal, run docker compose exec api alembic upgrade head, then docker compose exec api python -m app.cli seed-demo.
 5. Open API docs at http://localhost:8000/docs. Demo login defaults are in .env.example.
