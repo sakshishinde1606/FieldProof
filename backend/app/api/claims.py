@@ -34,7 +34,7 @@ from app.services.evidence_report import render_evidence_pdf
 router = APIRouter(prefix="/claims", tags=["claims"])
 
 CLAIM_STATUSES = {"submitted", "under_review", "closed", "withdrawn"}
-RISK_BANDS = {"low", "medium", "high", "critical"}
+RISK_BANDS = {"low", "medium", "high", "critical", "insufficient_data"}
 
 
 @router.get("/exports/claims.csv")

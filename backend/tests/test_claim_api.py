@@ -122,6 +122,21 @@ def test_claim_queue_filters_status_and_risk_and_returns_latest_assessment():
     assert "assessments.score DESC" in db.statements[0]
 
 
+def test_claim_queue_accepts_insufficient_data_risk_filter():
+    _, claim, parcel, assessment, _ = evidence_objects()
+    assessment.risk_band = "insufficient_data"
+    db = FakeDB((claim, parcel, assessment), [])
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[current_user] = lambda: SimpleNamespace(role="analyst", is_active=True)
+    try:
+        response = TestClient(app).get("/api/v1/claims", params={"risk_band": "insufficient_data"})
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    assert response.json()["items"][0]["latest_assessment"]["risk_band"] == "insufficient_data"
+
+
 def test_claim_detail_returns_stored_geojson_ndvi_coverage_and_flags_without_gee():
     claim_id, claim, parcel, assessment, observation = evidence_objects()
     db = FakeDB((claim, parcel, assessment), [observation])

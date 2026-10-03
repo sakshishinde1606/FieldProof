@@ -230,45 +230,47 @@ def score_claim(
             ["canopy_loss_mismatch", *[key for key in canopy_features if key.endswith("observation")]]
         )
     neighborhood_minimum = int(minimums["neighborhood_cohort"])
+    complete_neighborhood = [
+        item for item in neighborhood if item.get("claimed_loss_pct") is not None and item.get("area_ratio") is not None
+    ]
     neighborhood_features: dict[str, Any] = {
         "status": "unavailable",
-        "neighbor_count": len(neighborhood),
+        "neighbor_count": len(complete_neighborhood),
         "minimum_neighbor_count": neighborhood_minimum,
     }
-    if len(neighborhood) >= neighborhood_minimum:
-        cohort_losses = sorted(
-            float(item["claimed_loss_pct"]) for item in neighborhood if item.get("claimed_loss_pct") is not None
-        )
-        cohort_areas = sorted(float(item["area_ratio"]) for item in neighborhood if item.get("area_ratio") is not None)
-        if len(cohort_losses) >= neighborhood_minimum and len(cohort_areas) >= neighborhood_minimum:
-            median_loss = cohort_losses[len(cohort_losses) // 2]
-            median_area = cohort_areas[len(cohort_areas) // 2]
-            loss_deviation = abs(float(claim["claimed_loss_pct"]) - median_loss)
-            area_deviation = abs((area_ratio or 0.0) - median_area)
-            threshold = float(config.get("neighborhood", {}).get("deviation_threshold", 25))
-            neighborhood_features = {
-                "status": "available",
-                "neighbor_count": len(neighborhood),
-                "minimum_neighbor_count": neighborhood_minimum,
-                "cohort_median_loss_pct": median_loss,
-                "cohort_median_area_ratio": median_area,
-                "loss_deviation_pct_points": loss_deviation,
-                "area_ratio_deviation": area_deviation,
-            }
-            neighborhood_score = min(100.0, max(loss_deviation / threshold, area_deviation / 0.5) * 100.0)
-            component_scores["neighborhood_anomaly"] = neighborhood_score
-            available_weights["neighborhood_anomaly"] = float(weights["neighborhood_anomaly"])
-            if loss_deviation >= threshold:
-                flags.append(
-                    _flag(
-                        "neighborhood_loss_deviation",
-                        neighborhood_features,
-                        threshold,
-                        "The claimed loss differs from nearby parcel claims by more than the configured comparison threshold. Review local evidence.",
-                    )
+    if len(complete_neighborhood) >= neighborhood_minimum and area_ratio is not None:
+        cohort_losses = sorted(float(item["claimed_loss_pct"]) for item in complete_neighborhood)
+        cohort_areas = sorted(float(item["area_ratio"]) for item in complete_neighborhood)
+        median_loss = cohort_losses[len(cohort_losses) // 2]
+        median_area = cohort_areas[len(cohort_areas) // 2]
+        loss_deviation = abs(float(claim["claimed_loss_pct"]) - median_loss)
+        area_deviation = abs(area_ratio - median_area)
+        threshold = float(config.get("neighborhood", {}).get("deviation_threshold", 25))
+        neighborhood_features = {
+            "status": "available",
+            "neighbor_count": len(complete_neighborhood),
+            "minimum_neighbor_count": neighborhood_minimum,
+            "cohort_median_loss_pct": median_loss,
+            "cohort_median_area_ratio": median_area,
+            "loss_deviation_pct_points": loss_deviation,
+            "area_ratio_deviation": area_deviation,
+        }
+        neighborhood_score = min(100.0, max(loss_deviation / threshold, area_deviation / 0.5) * 100.0)
+        component_scores["neighborhood_anomaly"] = neighborhood_score
+        available_weights["neighborhood_anomaly"] = float(weights["neighborhood_anomaly"])
+        if loss_deviation >= threshold:
+            flags.append(
+                _flag(
+                    "neighborhood_loss_deviation",
+                    neighborhood_features,
+                    threshold,
+                    "The claimed loss differs from nearby parcel claims by more than the configured comparison threshold. Review local evidence.",
                 )
-    else:
+            )
+    elif len(complete_neighborhood) < neighborhood_minimum:
         missing_inputs.append("neighborhood_cohort_below_minimum")
+    else:
+        missing_inputs.append("neighborhood_target_features_unavailable")
 
     isolation = config["isolation_forest"]
     isolation_features = list(isolation["features"])
@@ -329,7 +331,12 @@ def score_claim(
                 float(isolation["max_total_weight"]), float(weights["observation_quality_and_ml"])
             )
     if anomaly_component is None:
-        missing_inputs.append("isolation_forest_cohort_unavailable")
+        missing_reason = (
+            "isolation_forest_target_features_unavailable"
+            if len(complete_cohort) >= int(minimums["isolation_forest_cohort"])
+            else "isolation_forest_cohort_unavailable"
+        )
+        missing_inputs.append(missing_reason)
     weight_sum = sum(available_weights.values())
     score = (
         sum(component_scores[key] * weight for key, weight in available_weights.items()) / weight_sum
@@ -342,7 +349,14 @@ def score_claim(
     confidence = min(100.0, available_fraction * mean_coverage)
     if available_fraction < float(config["missing_data"]["minimum_available_weight"]):
         confidence = min(confidence, float(config["missing_data"]["confidence_cap_when_insufficient"]))
-    band = next(name for name, bounds in config["risk_bands"].items() if float(bounds[0]) <= score <= float(bounds[1]))
+    insufficient_threshold = float(config["missing_data"]["insufficient_data_confidence_threshold"])
+    band = (
+        "insufficient_data"
+        if confidence < insufficient_threshold
+        else next(
+            name for name, bounds in config["risk_bands"].items() if float(bounds[0]) <= score <= float(bounds[1])
+        )
+    )
     feature_values = {
         "claim_integrity": integrity_features,
         "canopy_loss_mismatch": canopy_features,
@@ -351,6 +365,7 @@ def score_claim(
         "available_weight_fraction": available_fraction,
         "unavailable_component_weight": unavailable_component_weight,
         "mean_valid_pixel_pct": mean_coverage,
+        "insufficient_data_confidence_threshold": insufficient_threshold,
     }
     config_hash = canonical_hash(config)
     input_snapshot = {

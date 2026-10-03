@@ -133,7 +133,9 @@ class Assessment(Base):
         UniqueConstraint("claim_id", "input_hash", "scoring_version", name="uq_assessment_replay"),
         CheckConstraint("score BETWEEN 0 AND 100", name="ck_assessment_score"),
         CheckConstraint("confidence BETWEEN 0 AND 100", name="ck_assessment_confidence"),
-        CheckConstraint("risk_band IN ('low','medium','high','critical')", name="ck_assessment_band"),
+        CheckConstraint(
+            "risk_band IN ('low','medium','high','critical','insufficient_data')", name="ck_assessment_band"
+        ),
         Index("ix_assessments_claim_assessed", "claim_id", "assessed_at"),
         Index("ix_assessments_band_score", "risk_band", "score"),
     )

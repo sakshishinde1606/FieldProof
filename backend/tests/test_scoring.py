@@ -60,6 +60,63 @@ def test_missing_low_coverage_observations_reduce_confidence_without_increasing_
     assert "canopy_loss_mismatch" not in sparse.component_scores
 
 
+def test_missing_observations_force_insufficient_data_band_without_a_canopy_score():
+    claim, parcel, _ = example_inputs()
+    neighborhood = [{"id": str(index), "claimed_loss_pct": 40.0, "area_ratio": 1.0} for index in range(8)]
+    isolation_cohort = [
+        {"id": str(index), "area_ratio": 0.8 + (index % 5) * 0.03, "claimed_loss_pct": 35 + (index % 7)}
+        for index in range(30)
+    ]
+
+    result = score_claim(claim, parcel, [], neighborhood=neighborhood, isolation_cohort=isolation_cohort)
+
+    assert result.score > 50
+    assert result.confidence == 0
+    assert result.risk_band == "insufficient_data"
+    assert "canopy_loss_mismatch" not in result.component_scores
+    assert result.feature_values["insufficient_data_confidence_threshold"] == 50
+    assert "insufficient_quality_observations" in result.missing_inputs
+
+
+def test_missing_target_and_cohort_features_make_anomaly_components_unavailable():
+    claim, _, observations = example_inputs()
+    neighborhood = [{"id": str(index), "claimed_loss_pct": 40.0, "area_ratio": 1.0} for index in range(8)]
+    isolation_cohort = [
+        {"id": str(index), "area_ratio": 0.8 + (index % 5) * 0.03, "claimed_loss_pct": 35 + (index % 7)}
+        for index in range(30)
+    ]
+
+    result = score_claim(
+        claim,
+        {"area_ha": 0},
+        observations,
+        neighborhood=neighborhood,
+        isolation_cohort=isolation_cohort,
+    )
+
+    assert "neighborhood_anomaly" not in result.component_scores
+    assert "isolation_forest" not in result.component_scores
+    assert "neighborhood_target_features_unavailable" in result.missing_inputs
+    assert "isolation_forest_target_features_unavailable" in result.missing_inputs
+
+
+def test_incomplete_anomaly_cohorts_are_unavailable_and_do_not_add_weight():
+    claim, parcel, observations = example_inputs()
+    neighborhood = [{"id": str(index), "claimed_loss_pct": 40.0, "area_ratio": 1.0} for index in range(7)] + [
+        {"id": "missing-area", "claimed_loss_pct": 40.0, "area_ratio": None}
+    ]
+    isolation_cohort = [{"id": str(index), "area_ratio": 0.9, "claimed_loss_pct": 40.0} for index in range(29)] + [
+        {"id": "missing-loss", "area_ratio": 0.9, "claimed_loss_pct": None}
+    ]
+
+    result = score_claim(claim, parcel, observations, neighborhood=neighborhood, isolation_cohort=isolation_cohort)
+
+    assert result.feature_values["neighborhood_anomaly"]["neighbor_count"] == 7
+    assert result.feature_values["isolation_forest"]["cohort_count"] == 29
+    assert "neighborhood_anomaly" not in result.component_scores
+    assert "isolation_forest" not in result.component_scores
+
+
 def test_duplicate_claim_is_only_a_review_signal():
     claim, parcel, observations = example_inputs()
     duplicate = {"id": "claim-2", "loss_date": date(2025, 1, 18)}
@@ -106,6 +163,7 @@ def test_isolation_forest_is_fixed_seed_persistable_and_explained():
     assert first == replay
     assert first.cohort_percentile is not None
     assert first.component_scores["isolation_forest"] >= 0
+    assert first.component_scores["isolation_forest"] == round(100 - first.cohort_percentile, 2)
     details = first.feature_values["isolation_forest"]
     assert details["status"] == "available"
     assert details["feature_deviations"]["area_ratio"]["normalized_deviation"] >= 0
