@@ -1,34 +1,400 @@
 {
-  "schema_version": 1,
-  "parcel_ref": "SYNTH-P-001",
-  "source": "sentinel2_fixture",
-  "observations": [
-    {
-      "window_start": "2024-11-01",
-      "window_end": "2024-11-30",
-      "composite_id": "fixture-2024-11",
-      "mean_ndvi": 0.72,
-      "valid_pixel_pct": 98.4,
-      "cloud_free_obs_count": 4,
-      "feature_metadata": {"fixture": true, "scale_m": 10}
+  "parcel_profiles": {
+    "SYNTH-P-001": "healthy_canopy_after_claimed_total_loss",
+    "SYNTH-P-002": "observed_ndvi_drop",
+    "SYNTH-P-003": "legitimate_weather_loss",
+    "SYNTH-P-004": "legitimate_weather_loss",
+    "SYNTH-P-005": "legitimate_weather_loss",
+    "SYNTH-P-006": "legitimate_weather_loss",
+    "SYNTH-P-007": "legitimate_weather_loss",
+    "SYNTH-P-008": "legitimate_weather_loss",
+    "SYNTH-P-009": "cloudy_or_missing_data",
+    "SYNTH-P-010": "cloudy_or_missing_data",
+    "SYNTH-P-011": "healthy_canopy_after_claimed_total_loss",
+    "SYNTH-P-012": "observed_ndvi_drop",
+    "SYNTH-P-013": "legitimate_weather_loss",
+    "SYNTH-P-014": "legitimate_weather_loss",
+    "SYNTH-P-015": "legitimate_weather_loss",
+    "SYNTH-P-016": "legitimate_weather_loss",
+    "SYNTH-P-017": "legitimate_weather_loss",
+    "SYNTH-P-018": "legitimate_weather_loss",
+    "SYNTH-P-019": "cloudy_or_missing_data",
+    "SYNTH-P-020": "cloudy_or_missing_data",
+    "SYNTH-P-021": "healthy_canopy_after_claimed_total_loss",
+    "SYNTH-P-022": "observed_ndvi_drop",
+    "SYNTH-P-023": "legitimate_weather_loss",
+    "SYNTH-P-024": "legitimate_weather_loss",
+    "SYNTH-P-025": "legitimate_weather_loss",
+    "SYNTH-P-026": "legitimate_weather_loss",
+    "SYNTH-P-027": "legitimate_weather_loss",
+    "SYNTH-P-028": "legitimate_weather_loss",
+    "SYNTH-P-029": "cloudy_or_missing_data",
+    "SYNTH-P-030": "cloudy_or_missing_data",
+    "SYNTH-P-031": "healthy_canopy_after_claimed_total_loss",
+    "SYNTH-P-032": "observed_ndvi_drop",
+    "SYNTH-P-033": "legitimate_weather_loss",
+    "SYNTH-P-034": "legitimate_weather_loss",
+    "SYNTH-P-035": "legitimate_weather_loss",
+    "SYNTH-P-036": "legitimate_weather_loss",
+    "SYNTH-P-037": "legitimate_weather_loss",
+    "SYNTH-P-038": "legitimate_weather_loss",
+    "SYNTH-P-039": "cloudy_or_missing_data",
+    "SYNTH-P-040": "cloudy_or_missing_data"
+  },
+  "profiles": {
+    "cloudy_or_missing_data": {
+      "observations": [
+        {
+          "cloud_free_obs_count": 0,
+          "composite_id": "fixture-2024-11",
+          "feature_metadata": {
+            "cloudy_or_missing": true,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "cloudy_or_missing_data"
+          },
+          "mean_ndvi": null,
+          "valid_pixel_pct": 20.0,
+          "window_end": "2024-11-30",
+          "window_start": "2024-11-01"
+        },
+        {
+          "cloud_free_obs_count": 0,
+          "composite_id": "fixture-2024-12",
+          "feature_metadata": {
+            "cloudy_or_missing": true,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "cloudy_or_missing_data"
+          },
+          "mean_ndvi": 0.18,
+          "valid_pixel_pct": 20.0,
+          "window_end": "2024-12-31",
+          "window_start": "2024-12-01"
+        },
+        {
+          "cloud_free_obs_count": 0,
+          "composite_id": "fixture-2025-01",
+          "feature_metadata": {
+            "cloudy_or_missing": true,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "cloudy_or_missing_data"
+          },
+          "mean_ndvi": null,
+          "valid_pixel_pct": 20.0,
+          "window_end": "2025-01-31",
+          "window_start": "2025-01-01"
+        },
+        {
+          "cloud_free_obs_count": 0,
+          "composite_id": "fixture-2025-02",
+          "feature_metadata": {
+            "cloudy_or_missing": true,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "cloudy_or_missing_data"
+          },
+          "mean_ndvi": 0.18,
+          "valid_pixel_pct": 20.0,
+          "window_end": "2025-02-28",
+          "window_start": "2025-02-01"
+        },
+        {
+          "cloud_free_obs_count": 0,
+          "composite_id": "fixture-2025-03",
+          "feature_metadata": {
+            "cloudy_or_missing": true,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "cloudy_or_missing_data"
+          },
+          "mean_ndvi": null,
+          "valid_pixel_pct": 20.0,
+          "window_end": "2025-03-31",
+          "window_start": "2025-03-01"
+        },
+        {
+          "cloud_free_obs_count": 0,
+          "composite_id": "fixture-2025-04",
+          "feature_metadata": {
+            "cloudy_or_missing": true,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "cloudy_or_missing_data"
+          },
+          "mean_ndvi": 0.18,
+          "valid_pixel_pct": 20.0,
+          "window_end": "2025-04-30",
+          "window_start": "2025-04-01"
+        }
+      ]
     },
-    {
-      "window_start": "2024-12-01",
-      "window_end": "2024-12-31",
-      "composite_id": "fixture-2024-12",
-      "mean_ndvi": 0.68,
-      "valid_pixel_pct": 94.1,
-      "cloud_free_obs_count": 3,
-      "feature_metadata": {"fixture": true, "scale_m": 10}
+    "healthy_canopy_after_claimed_total_loss": {
+      "observations": [
+        {
+          "cloud_free_obs_count": 4,
+          "composite_id": "fixture-2024-11",
+          "feature_metadata": {
+            "cloudy_or_missing": false,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "healthy_canopy_after_claimed_total_loss"
+          },
+          "mean_ndvi": 0.72,
+          "valid_pixel_pct": 96.0,
+          "window_end": "2024-11-30",
+          "window_start": "2024-11-01"
+        },
+        {
+          "cloud_free_obs_count": 4,
+          "composite_id": "fixture-2024-12",
+          "feature_metadata": {
+            "cloudy_or_missing": false,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "healthy_canopy_after_claimed_total_loss"
+          },
+          "mean_ndvi": 0.7,
+          "valid_pixel_pct": 93.0,
+          "window_end": "2024-12-31",
+          "window_start": "2024-12-01"
+        },
+        {
+          "cloud_free_obs_count": 3,
+          "composite_id": "fixture-2025-01",
+          "feature_metadata": {
+            "cloudy_or_missing": false,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "healthy_canopy_after_claimed_total_loss"
+          },
+          "mean_ndvi": 0.71,
+          "valid_pixel_pct": 91.0,
+          "window_end": "2025-01-31",
+          "window_start": "2025-01-01"
+        },
+        {
+          "cloud_free_obs_count": 3,
+          "composite_id": "fixture-2025-02",
+          "feature_metadata": {
+            "cloudy_or_missing": false,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "healthy_canopy_after_claimed_total_loss"
+          },
+          "mean_ndvi": 0.7,
+          "valid_pixel_pct": 88.0,
+          "window_end": "2025-02-28",
+          "window_start": "2025-02-01"
+        },
+        {
+          "cloud_free_obs_count": 4,
+          "composite_id": "fixture-2025-03",
+          "feature_metadata": {
+            "cloudy_or_missing": false,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "healthy_canopy_after_claimed_total_loss"
+          },
+          "mean_ndvi": 0.69,
+          "valid_pixel_pct": 90.0,
+          "window_end": "2025-03-31",
+          "window_start": "2025-03-01"
+        },
+        {
+          "cloud_free_obs_count": 4,
+          "composite_id": "fixture-2025-04",
+          "feature_metadata": {
+            "cloudy_or_missing": false,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "healthy_canopy_after_claimed_total_loss"
+          },
+          "mean_ndvi": 0.68,
+          "valid_pixel_pct": 92.0,
+          "window_end": "2025-04-30",
+          "window_start": "2025-04-01"
+        }
+      ]
     },
-    {
-      "window_start": "2025-01-01",
-      "window_end": "2025-01-31",
-      "composite_id": "fixture-2025-01",
-      "mean_ndvi": 0.31,
-      "valid_pixel_pct": 91.7,
-      "cloud_free_obs_count": 3,
-      "feature_metadata": {"fixture": true, "scale_m": 10}
+    "legitimate_weather_loss": {
+      "observations": [
+        {
+          "cloud_free_obs_count": 4,
+          "composite_id": "fixture-2024-11",
+          "feature_metadata": {
+            "cloudy_or_missing": false,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "legitimate_weather_loss"
+          },
+          "mean_ndvi": 0.75,
+          "valid_pixel_pct": 96.0,
+          "window_end": "2024-11-30",
+          "window_start": "2024-11-01"
+        },
+        {
+          "cloud_free_obs_count": 4,
+          "composite_id": "fixture-2024-12",
+          "feature_metadata": {
+            "cloudy_or_missing": false,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "legitimate_weather_loss"
+          },
+          "mean_ndvi": 0.72,
+          "valid_pixel_pct": 93.0,
+          "window_end": "2024-12-31",
+          "window_start": "2024-12-01"
+        },
+        {
+          "cloud_free_obs_count": 3,
+          "composite_id": "fixture-2025-01",
+          "feature_metadata": {
+            "cloudy_or_missing": false,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "legitimate_weather_loss"
+          },
+          "mean_ndvi": 0.67,
+          "valid_pixel_pct": 91.0,
+          "window_end": "2025-01-31",
+          "window_start": "2025-01-01"
+        },
+        {
+          "cloud_free_obs_count": 3,
+          "composite_id": "fixture-2025-02",
+          "feature_metadata": {
+            "cloudy_or_missing": false,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "legitimate_weather_loss"
+          },
+          "mean_ndvi": 0.35,
+          "valid_pixel_pct": 88.0,
+          "window_end": "2025-02-28",
+          "window_start": "2025-02-01"
+        },
+        {
+          "cloud_free_obs_count": 4,
+          "composite_id": "fixture-2025-03",
+          "feature_metadata": {
+            "cloudy_or_missing": false,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "legitimate_weather_loss"
+          },
+          "mean_ndvi": 0.32,
+          "valid_pixel_pct": 90.0,
+          "window_end": "2025-03-31",
+          "window_start": "2025-03-01"
+        },
+        {
+          "cloud_free_obs_count": 4,
+          "composite_id": "fixture-2025-04",
+          "feature_metadata": {
+            "cloudy_or_missing": false,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "legitimate_weather_loss"
+          },
+          "mean_ndvi": 0.34,
+          "valid_pixel_pct": 92.0,
+          "window_end": "2025-04-30",
+          "window_start": "2025-04-01"
+        }
+      ]
+    },
+    "observed_ndvi_drop": {
+      "observations": [
+        {
+          "cloud_free_obs_count": 4,
+          "composite_id": "fixture-2024-11",
+          "feature_metadata": {
+            "cloudy_or_missing": false,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "observed_ndvi_drop"
+          },
+          "mean_ndvi": 0.74,
+          "valid_pixel_pct": 96.0,
+          "window_end": "2024-11-30",
+          "window_start": "2024-11-01"
+        },
+        {
+          "cloud_free_obs_count": 4,
+          "composite_id": "fixture-2024-12",
+          "feature_metadata": {
+            "cloudy_or_missing": false,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "observed_ndvi_drop"
+          },
+          "mean_ndvi": 0.72,
+          "valid_pixel_pct": 93.0,
+          "window_end": "2024-12-31",
+          "window_start": "2024-12-01"
+        },
+        {
+          "cloud_free_obs_count": 3,
+          "composite_id": "fixture-2025-01",
+          "feature_metadata": {
+            "cloudy_or_missing": false,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "observed_ndvi_drop"
+          },
+          "mean_ndvi": 0.68,
+          "valid_pixel_pct": 91.0,
+          "window_end": "2025-01-31",
+          "window_start": "2025-01-01"
+        },
+        {
+          "cloud_free_obs_count": 3,
+          "composite_id": "fixture-2025-02",
+          "feature_metadata": {
+            "cloudy_or_missing": false,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "observed_ndvi_drop"
+          },
+          "mean_ndvi": 0.3,
+          "valid_pixel_pct": 88.0,
+          "window_end": "2025-02-28",
+          "window_start": "2025-02-01"
+        },
+        {
+          "cloud_free_obs_count": 4,
+          "composite_id": "fixture-2025-03",
+          "feature_metadata": {
+            "cloudy_or_missing": false,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "observed_ndvi_drop"
+          },
+          "mean_ndvi": 0.25,
+          "valid_pixel_pct": 90.0,
+          "window_end": "2025-03-31",
+          "window_start": "2025-03-01"
+        },
+        {
+          "cloud_free_obs_count": 4,
+          "composite_id": "fixture-2025-04",
+          "feature_metadata": {
+            "cloudy_or_missing": false,
+            "fixture": true,
+            "scale_m": 10,
+            "synthetic_archetype": "observed_ndvi_drop"
+          },
+          "mean_ndvi": 0.27,
+          "valid_pixel_pct": 92.0,
+          "window_end": "2025-04-30",
+          "window_start": "2025-04-01"
+        }
+      ]
     }
-  ]
+  },
+  "schema_version": 3,
+  "source": "sentinel2_fixture"
 }

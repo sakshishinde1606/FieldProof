@@ -222,7 +222,13 @@ class FixtureReplayAdapter:
         fixture_bytes = self.fixture_path.read_bytes()
         payload = json.loads(fixture_bytes.decode("utf-8"))
         parcel_payload = payload
-        if isinstance(payload.get("parcels"), dict):
+        if isinstance(payload.get("parcel_profiles"), dict):
+            profile_name = payload["parcel_profiles"].get(parcel_ref)
+            profiles = payload.get("profiles") or {}
+            parcel_payload = profiles.get(profile_name) if isinstance(profiles, dict) else None
+            if not isinstance(parcel_payload, dict):
+                raise TypeError(f"Fixture has no profile for parcel {parcel_ref}")
+        elif isinstance(payload.get("parcels"), dict):
             parcel_payload = payload["parcels"].get(parcel_ref)
             if not isinstance(parcel_payload, dict):
                 raise TypeError(f"Fixture has no parcel {parcel_ref}")

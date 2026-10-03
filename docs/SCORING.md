@@ -1,7 +1,7 @@
 # Scoring Design
 
 ## Interpretation
-The 0–100 score ranks claims for human verification: ranking, not proof of fraud, and not an indemnity decision. Show evidence, uncertainty, flags, confidence, scoring version and input hash. Do not fabricate fraud labels.
+The 0â€“100 score ranks claims for human verification: ranking, not proof of fraud, and not an indemnity decision. Show evidence, uncertainty, flags, confidence, scoring version and input hash. Do not fabricate fraud labels.
 
 ## Five provisional components
 Weights total 100%; anomaly contribution is capped at 18%.
@@ -14,13 +14,13 @@ Weights total 100%; anomaly contribution is capped at 18%.
 The specification names observation quality as a score component while also requiring missingness to reduce confidence. Keep coverage distinct from mismatch and resolve its exact score contribution with scenarios.
 
 ## Missing data and Isolation Forest
-Each component returns normalized 0–100 value, flags, inputs and availability. Exclude unavailable component weights and renormalize; never substitute zero. Expose available-weight fraction and confidence. Below configured evidence minimum return insufficient_data and capped confidence. Define thresholds with scenarios. Persist exact feature values/units/null state, observation IDs, config/model versions, cohort definition and canonical input hash; same inputs/version must replay identically.
+Each component returns normalized 0â€“100 value, flags, inputs and availability. Exclude unavailable component weights and renormalize; never substitute zero for a missing target or cohort feature. Expose available-weight fraction and confidence. Below the YAML `insufficient_data_confidence_threshold`, assign the `insufficient_data` band and capped confidence; the numeric score remains visible for context. The threshold is 50% in scoring version 2024-25.2. Persist exact feature values/units/null state, observation IDs, config/model versions, cohort definition and canonical input hash; same inputs/version must replay identically.
 
-Fit Isolation Forest on robustly scaled engineered cohort features with fixed seed and recorded library/model/artifact version. Map anomaly score to cohort percentile and cap contribution. Explain using signed deviations from cohort median and robust spread (e.g. MAD), labeled as context, not causal attribution. Below minimum cohort size mark unavailable and renormalize. Exclude claimant IDs.
+Fit Isolation Forest on robustly scaled engineered cohort features with fixed seed and recorded library/model/artifact version. Map the decision score to a lower-tail cohort percentile; lower scores are more anomalous, so a 7.7% cohort percentile is described as the top 7.7% most anomalous. The displayed anomaly component is 100 minus that percentile. Explain using signed deviations from cohort median and robust spread (e.g. MAD), labeled as context, not causal attribution. Below minimum cohort size mark unavailable and renormalize. Exclude claimant IDs.
 
 ## YAML example
 ```yaml
-version: "2024-25.1"
+version: "2024-25.2"
 score_range: [0, 100]
 risk_bands:
   low: [0, 24.99]
@@ -59,6 +59,7 @@ missing_data:
   available_weight_renormalize: true
   minimum_available_weight: 0.50
   confidence_cap_when_insufficient: 30
+  insufficient_data_confidence_threshold: 50
 ```
 
 Values are illustrative pending scenario tuning. Validate keys/ranges, weight sum, band bounds, immutable versioning and anomaly cap. Store exact config version/hash on each assessment.
@@ -69,4 +70,10 @@ The first deterministic scorer implements the claim-integrity and canopy-loss co
 Only available component weights enter the normalized score. Low coverage or missing baseline/post-loss observations make canopy scoring unavailable and lower confidence; they do not create a risk contribution. Configuration and canonical input snapshots receive SHA-256 hashes. The remaining planned components are not implemented in this slice.
 Neighborhood comparisons use other claims within the configured 10 km parcel radius. The cohort count and minimum are stored in assessment features. The component is omitted when the cohort is sparse; that unavailable weight lowers confidence.
 
-Isolation Forest uses the YAML-selected area ratio and claimed loss percentage with the fixed random seed. Assessments persist the model version, anomaly percentile, cohort size and normalized deviation explanations for each input feature. The component stays unavailable below the configured cohort minimum. Benchmark archetypes are synthetic scenario results, not fraud labels or measures of real-world fraud performance.
+Isolation Forest uses the YAML-selected area ratio and claimed loss percentage with the fixed random seed. Assessments persist the model version, lower-tail cohort percentile, cohort size and normalized deviation explanations for each input feature. The component stays unavailable below the configured cohort minimum. Benchmark archetypes are synthetic scenario results, not fraud labels or measures of real-world fraud performance.
+
+## Missing-evidence follow-up
+
+Neighborhood scoring requires enough complete nearby rows and a real target area ratio. Isolation Forest requires a complete cohort and all configured target features. Missing values are not replaced with zero; unavailable components are omitted before weight renormalization. Confidence below the configured threshold produces `insufficient_data`, even when claim-derived components have valid numeric scores.
+
+Demo fixture observations cover every seeded synthetic parcel. The deterministic profiles include healthy canopy after claimed total loss, an observed NDVI drop, legitimate weather loss, and cloudy or missing evidence. These are synthetic review scenarios, not fraud labels.

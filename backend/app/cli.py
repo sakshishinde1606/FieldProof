@@ -1,6 +1,5 @@
 import argparse
 import json
-import random
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -12,6 +11,7 @@ from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.session import SessionLocal
 from app.models import Claim, Parcel, User
+from app.services.demo_fixtures import synthetic_parcel_archetype
 from app.services.observation_ingestion import (
     BatchParcelInput,
     FixtureReplayAdapter,
@@ -35,7 +35,6 @@ def default_fixture_path() -> Path:
 def seed_demo() -> None:
     """Insert deterministic, synthetic demo records. Shapes are not real parcel boundaries."""
     settings = get_settings()
-    rng = random.Random(2025)
     with SessionLocal.begin() as db:
         admin = db.scalar(select(User).where(User.email == settings.demo_admin_email.lower()))
         if admin is None:
@@ -72,23 +71,28 @@ def seed_demo() -> None:
 
         for index in range(100):
             policy_ref = f"SYNTH-C-{index + 1:04d}"
-            exists = db.scalar(select(Claim.id).where(Claim.policy_ref == policy_ref))
-            if exists:
-                continue
+            parcel_number = index % 40 + 1
             parcel_id, area_ha = parcel_ids[index % len(parcel_ids)]
-            loss_day = date(2025, 1, 1) + timedelta(days=rng.randrange(0, 90))
-            db.add(
-                Claim(
-                    policy_ref=policy_ref,
-                    parcel_id=parcel_id,
-                    claimed_crop="wheat",
-                    loss_date=loss_day,
-                    claim_date=loss_day + timedelta(days=rng.randrange(1, 8)),
-                    claimed_area_ha=round(area_ha * rng.uniform(0.7, 1.05), 2),
-                    claimed_loss_pct=round(rng.uniform(20, 100), 1),
-                    status="submitted",
-                )
-            )
+            slot = index // 40
+            archetype = synthetic_parcel_archetype(parcel_number)
+            loss_day = date(2025, 1, 10) + timedelta(days=20 * slot)
+            claimed_loss_pct = {
+                "healthy_canopy_after_claimed_total_loss": 95.0,
+                "observed_ndvi_drop": 82.0,
+                "legitimate_weather_loss": 45.0,
+                "cloudy_or_missing_data": 90.0,
+            }[archetype]
+            claim = db.scalar(select(Claim).where(Claim.policy_ref == policy_ref))
+            if claim is None:
+                claim = Claim(policy_ref=policy_ref, status="submitted")
+                db.add(claim)
+            claim.parcel_id = parcel_id
+            claim.claimed_crop = "wheat"
+            claim.loss_date = loss_day
+            claim.claim_date = loss_day + timedelta(days=3)
+            claim.claimed_area_ha = round(area_ha * (0.82 + slot * 0.06), 2)
+            claim.claimed_loss_pct = claimed_loss_pct
+            claim.metadata_json = {"synthetic_archetype": archetype}
     print("Seeded 40 synthetic parcels and 100 synthetic claims (no claimant PII).")
 
 
@@ -133,6 +137,25 @@ def import_geojson(path: Path) -> None:
             )
             imported += 1
     print(f"Imported {imported} parcels from {path}")
+
+
+def synthetic_fixture_refs(fixture_path: Path) -> list[str]:
+    payload = json.loads(fixture_path.read_text(encoding="utf-8"))
+    parcel_profiles = payload.get("parcel_profiles")
+    if not isinstance(parcel_profiles, dict) or not parcel_profiles:
+        raise ValueError("Fixture does not define synthetic parcel profiles")
+    return sorted(parcel_profiles)
+
+
+def ingest_all_synthetic_observations(fixture_path: Path) -> None:
+    fixture_refs = synthetic_fixture_refs(fixture_path)
+    with SessionLocal.begin() as db:
+        existing_refs = list(
+            db.scalars(select(Parcel.parcel_ref).where(Parcel.parcel_ref.in_(fixture_refs)).order_by(Parcel.parcel_ref))
+        )
+    if not existing_refs:
+        raise ValueError("No seeded synthetic parcels found; run seed-demo first")
+    ingest_observations(existing_refs, fixture_path, "fixture", None, None)
 
 
 def ingest_observations(
@@ -189,6 +212,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="fieldproof")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("seed-demo", help="Create deterministic synthetic demo users, parcels and claims")
+    ingest_all = commands.add_parser(
+        "ingest-all-synthetic-observations", help="Ingest deterministic fixture evidence for seeded synthetic parcels"
+    )
+    ingest_all.add_argument("--fixture", type=Path, default=default_fixture_path())
     importer = commands.add_parser("import-geojson", help="Import validated parcel GeoJSON")
     importer.add_argument("path", type=Path)
     observations = commands.add_parser(
@@ -204,6 +231,8 @@ def main() -> None:
         seed_demo()
     elif args.command == "import-geojson":
         import_geojson(args.path)
+    elif args.command == "ingest-all-synthetic-observations":
+        ingest_all_synthetic_observations(args.fixture)
     elif args.command == "ingest-observations":
         ingest_observations(args.parcel_refs or ["SYNTH-P-001"], args.fixture, args.mode, args.start, args.end)
 
