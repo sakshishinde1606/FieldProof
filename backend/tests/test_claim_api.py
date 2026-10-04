@@ -190,17 +190,19 @@ def test_scenario_benchmark_api_returns_synthetic_metrics_to_analysts():
 
 def test_claim_queue_csv_export_has_score_and_synthetic_safe_columns():
     _, claim, parcel, assessment, _ = evidence_objects()
+    assessment.risk_band = "insufficient_data"
     db = FakeDB((claim, parcel, assessment), [])
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[current_user] = lambda: SimpleNamespace(role="analyst", is_active=True)
     try:
-        response = TestClient(app).get("/api/v1/claims/exports/claims.csv")
+        response = TestClient(app).get("/api/v1/claims/exports/claims.csv", params={"risk_band": "insufficient_data"})
     finally:
         app.dependency_overrides.clear()
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/csv")
     assert "cohort_percentile" in response.text
     assert "SYNTH-C-0001" in response.text
+    assert "insufficient_data" in response.text
 
 
 def test_export_routes_require_analyst_or_admin_role():
