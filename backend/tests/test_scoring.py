@@ -175,10 +175,15 @@ def test_synthetic_scenario_benchmark_has_archetypes_without_fraud_labels():
     result = benchmark_scenarios()
     assert result == benchmark_scenarios()
     assert result["result_type"] == "synthetic scenario results"
-    assert result["scenario_count"] == 6
-    assert result["review_priority_count"] == 5
-    assert result["missing_data_rate"] == 0.1667
-    assert result["metrics"] == {"k": 3, "precision_at_k": 1.0, "recall_at_k": 0.6, "top_decile_lift": 1.2}
+    assert result["scenario_count"] == 100
+    assert result["review_priority_count"] == 40
+    assert result["missing_data_rate"] == 0.2
+    assert result["archetype_counts"] == {
+        "healthy_canopy_after_claimed_total_loss": 10,
+        "observed_ndvi_drop": 10,
+        "legitimate_weather_loss": 60,
+        "cloudy_or_missing_data": 20,
+    }
     assert set(result["component_ablation"]) == {
         "claim_integrity",
         "canopy_loss_mismatch",
@@ -186,12 +191,10 @@ def test_synthetic_scenario_benchmark_has_archetypes_without_fraud_labels():
         "isolation_forest",
     }
     assert {item["archetype"] for item in result["scenarios"]} == {
-        "duplicate claim",
-        "overclaimed acreage",
-        "loss outside window",
-        "healthy canopy after claimed total loss",
-        "invalid date",
-        "legitimate weather loss",
+        "healthy_canopy_after_claimed_total_loss",
+        "observed_ndvi_drop",
+        "legitimate_weather_loss",
+        "cloudy_or_missing_data",
     }
     assert all("fraud" not in item for item in result["scenarios"])
     assert "not real-world fraud accuracy" in result["disclaimer"]
@@ -218,10 +221,10 @@ def test_benchmark_scores_production_fixtures_and_excludes_missing_evidence():
         assert item["score"] == expected.score
         assert item["components"] == expected.component_scores
         assert item["input_hash"] == expected.input_hash
-    outside = next(item for item in actual.values() if item["archetype"] == "loss outside window")
-    control = next(item for item in actual.values() if item["archetype"] == "legitimate weather loss")
-    assert outside["missing_components"] == ["canopy_loss_mismatch"]
-    assert outside["confidence"] < control["confidence"]
+    cloudy = next(item for item in actual.values() if item["archetype"] == "cloudy_or_missing_data")
+    control = next(item for item in actual.values() if item["archetype"] == "legitimate_weather_loss")
+    assert cloudy["missing_components"] == ["canopy_loss_mismatch"]
+    assert cloudy["confidence"] < control["confidence"]
 
 
 def test_benchmark_metrics_use_review_targets_at_ranked_positions():

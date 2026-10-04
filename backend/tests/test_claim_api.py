@@ -183,7 +183,7 @@ def test_scenario_benchmark_api_returns_synthetic_metrics_to_analysts():
     payload = response.json()
     assert payload["result_type"] == "synthetic scenario results"
     assert payload["metrics"]["precision_at_k"] == 1.0
-    assert payload["missing_data_rate"] == 0.1667
+    assert payload["missing_data_rate"] == 0.2
     assert "not real-world fraud accuracy" in payload["disclaimer"]
     assert "do not estimate operational performance" in payload["interpretation_note"]
 

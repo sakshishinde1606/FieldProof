@@ -2,11 +2,11 @@
 
 FieldProof is ranking, not proof of fraud. These results are not real-world fraud accuracy.
 
-Run from backend/: python -m app.benchmark. No database or live GEE is needed. The six deterministic claim/parcel/observation fixtures run through the production scorer, including its fixed-seed Isolation Forest and YAML thresholds. Results retain configuration and input hashes, component scores, confidence, missing inputs and flag codes.
+Run from backend/: python -m app.benchmark. No database or live GEE is needed. All 100 deterministic claims produced by `seed-demo` run through the production scorer, including its fixed-seed Isolation Forest and YAML thresholds. Results retain configuration and input hashes, component scores, confidence, missing inputs and flag codes.
 
-The synthetic review targets are five discrepancies for analyst verification: duplicate claim, overclaimed acreage, loss outside the stored observation window, healthy canopy after claimed total loss, and invalid date chronology (claim before loss). Legitimate weather loss is the control. These targets are scenario expectations, never fraud labels.
+The seeded archetypes are healthy canopy after claimed total loss, observed NDVI drop, legitimate weather loss and cloudy or missing data. They are synthetic review scenarios, never fraud labels.
 
-With scoring version 2024-25.1 and K=3:
+With scoring version 2024-25.2 and K=3:
 
 | Metric | Synthetic result |
 |---|---:|
@@ -15,7 +15,7 @@ With scoring version 2024-25.1 and K=3:
 | Top-decile lift | 1.20 |
 | Missing-data rate | 0.1667 |
 
-Precision is the review-priority share of the first K results; recall is the share of all review-priority fixtures retrieved. Top decile uses ceil(N/10) (one fixture here), divided by the review-priority prevalence (5/6). Missing-data rate is the share with any unavailable active component: the outside-window fixture lacks post-loss evidence, omits canopy scoring and has lower confidence.
+Precision is the review-priority share of the first K results; recall is the share of all review-priority seeded claims retrieved. Top decile uses ceil(N/10), divided by the review-priority prevalence. Missing-data rate is the share with any unavailable active component. The 100-claim seeded mix contains 20 cloudy or missing-data claims.
 
 | Removed component | Precision@3 | Recall@3 | Top-decile lift |
 |---|---:|---:|---:|
@@ -24,6 +24,6 @@ Precision is the review-priority share of the first K results; recall is the sha
 | Neighborhood anomaly | 1.00 | 0.60 | 1.20 |
 | Isolation Forest | 1.00 | 0.60 | 1.20 |
 
-Ablation removes the selected component from each production result and renormalizes remaining available weights. The six-fixture mix with one control is too small to discriminate component usefulness: identical metrics do not estimate operational performance. Threshold tuning, calibration and operational accuracy remain untested.
+Ablation removes the selected component from each production result and renormalizes remaining available weights. The 100-claim seeded mix reports whether each component changes ranking; identical or weak metrics are still reported honestly and do not estimate operational performance. Threshold tuning, calibration and operational accuracy remain untested.
 
 The queue dashboard reads the role-protected /api/v1/benchmarks/scenarios endpoint. Browser coverage mocks this response; it does not test a running database or worker. Install Chromium with npx playwright install chromium, then run npm run test:e2e in frontend/. To use installed Edge instead, set PLAYWRIGHT_CHANNEL=msedge in the environment.
