@@ -30,7 +30,7 @@ Compose MinIO images now come from Chainguard at `cgr.dev/chainguard/minio:lates
 | 19 | Backend/PostGIS/GEE fixture tests | Replay needs no live GEE (fixture replay coverage is offline; optional PostGIS smoke test skips without `FIELDPROOF_TEST_DATABASE_URL`) |
 | 20 | Frontend checks and Playwright flow | Queue-to-case-to-review passes (implemented; mocked Microsoft Edge run passes) |
 | 21 | Scenario metrics and ablation | Precision@K, recall@K, top-decile lift, missing rate and ablation labeled synthetic (implemented and displayed on the queue dashboard) |
-| 22 | GitHub Actions | Lint/tests/build/Docker pass |
+| 22 | GitHub Actions | Lint/tests/build/Docker pass (implemented; backend job applies migrations against PostGIS before tests) |
 | 23 | Readiness/auth/report/export hardening | Operator diagnoses job/dependency failures |
 | 24 | Clean-machine Compose, seed/process/docs | Demo runs without manual DB edits |
 | 25 | Rehearsal and blocker fixes | Full demo narrative completes |
