@@ -507,6 +507,7 @@ def test_batch_job_persists_partial_failures_and_is_idempotent(tmp_path: Path) -
     assert first.failed_parcels == ({"parcel_ref": "P-2", "error": "Fixture has no parcel P-2"},)
     assert db.job.output_ref["failed_parcels"] == list(first.failed_parcels)
     assert second.idempotent_replay is True
+    assert second.cache_hit is True
     assert second.observations_upserted == 1
     assert len(db.statements) == statement_count
 

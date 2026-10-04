@@ -793,7 +793,7 @@ def ingest_observation_batch(
             raw_object_key=output.get("raw_object_key"),
             observations_upserted=int(output.get("observations_upserted", 0)),
             failed_parcels=failed,
-            cache_hit=bool(output.get("cache_hit", True)),
+            cache_hit=True,
             idempotent_replay=True,
         )
 
