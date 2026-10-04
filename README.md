@@ -6,10 +6,10 @@ Explainable crop-insurance claim triage for analyst review. The score is ranking
 1. Install Docker Compose and Python 3.12.
 2. Create `.env` first by copying `.env.example` to `.env`, then change local demo secrets before sharing the machine or exposing ports. Compose reads these values.
 3. Start services with docker compose up --build.
-4. In another terminal, run docker compose exec api alembic upgrade head, then docker compose exec api python -m app.cli seed-demo, then docker compose exec api python -m app.cli ingest-all-synthetic-observations.
+4. After the one-shot migration service completes and the API is ready, run docker compose exec api python -m app.cli seed-demo, then docker compose exec api python -m app.cli ingest-all-synthetic-observations.
 5. Open API docs at http://localhost:8000/docs. Demo login defaults are in .env.example.
 
-Compose uses `cgr.dev/chainguard/minio:latest` for both MinIO services. A one-shot MinIO initialization service uses the bundled `mc` client to wait for MinIO and create the `fieldproof-evidence` bucket before the API and worker start. The API health check uses `/health`; `/ready` also verifies database connectivity.
+Compose runs a one-shot Alembic migration service after PostgreSQL is healthy and waits for it before starting the API and workers. Compose uses `cgr.dev/chainguard/minio:latest` for both MinIO services. A one-shot MinIO initialization service uses the bundled `mc` client to wait for MinIO and create the `fieldproof-evidence` bucket before the API and worker start. The API health check uses `/health`; `/ready` also verifies database connectivity.
 
 Seed parcels and claims are synthetic and contain no claimant PII. Their geometries are illustrative only and must not be used for real Earth Engine analysis. Import authoritative parcel GeoJSON with parcel_ref and area_ha properties using docker compose exec api python -m app.cli import-geojson /data/path.geojson.
 
