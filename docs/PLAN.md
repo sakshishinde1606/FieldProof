@@ -32,7 +32,7 @@ Compose MinIO images now come from Chainguard at `cgr.dev/chainguard/minio:lates
 | 21 | Scenario metrics and ablation | Precision@K, recall@K, top-decile lift, missing rate and ablation labeled synthetic (implemented and displayed on the queue dashboard) |
 | 22 | GitHub Actions | Lint/tests/build/Docker pass (implemented; backend job applies migrations against PostGIS before tests) |
 | 23 | Readiness/auth/report/export hardening | Operator diagnoses job/dependency failures (implemented; readiness checks DB/Redis/MinIO, auth bounds and export cap are tested) |
-| 24 | Clean-machine Compose, seed/process/docs | Demo runs without manual DB edits |
+| 24 | Clean-machine Compose, seed/process/docs | Demo runs without manual DB edits (documented seed and ingest commands; image includes WeasyPrint libraries) |
 | 25 | Rehearsal and blocker fixes | Full demo narrative completes |
 
 ## Day 1 GEE spike checklist
@@ -80,3 +80,4 @@ Day 20 implementation status: frontend unit tests, lint and production build pas
 Day 21 implementation status: python -m app.benchmark evaluates all 100 deterministic claims produced by seed-demo through the production scorer and fixed-seed Isolation Forest. Review priority is a synthetic analyst-verification target, never a fraud label. Missing canopy evidence remains unavailable and lowers confidence. The analyst/admin API and queue dashboard show metrics, scenario rankings, missing components and ablation with the not-real-world-accuracy disclaimer. The report groups the four seeded archetypes and reports the resulting precision@3, recall@3, top-decile lift, missing-data rate and component ablation. See docs/BENCHMARK.md for definitions and limitations.
 
 Missing-data correction: scoring version 2024-25.2 marks neighborhood or Isolation Forest components unavailable when required target/cohort features are absent, renormalizes available weights, and assigns `insufficient_data` below the configured 50% confidence threshold. The dashboard uses the matching Isolation Forest anomaly wording. Deterministic GEE fixture profiles and `ingest-all-synthetic-observations` now cover all 40 seeded parcels, including cloudy/missing cases. Backend and frontend tests cover these changes.
+Day 24 clean-machine demo: README documents copying `.env.example` to `.env`, starting Compose, running idempotent `seed-demo`, and running `ingest-all-synthetic-observations`. `seed-demo` creates the demo administrator, parcels, and claims; the backend Dockerfile installs the system libraries required by WeasyPrint. Compose syntax was checked; the in-container PDF export and live Docker-stack rehearsal are pending Docker Engine access.
