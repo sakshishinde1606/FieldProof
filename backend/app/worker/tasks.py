@@ -12,6 +12,10 @@ from app.worker.celery_app import celery_app
 logger = logging.getLogger(__name__)
 
 
+def _job_error_summary(exc: Exception) -> str:
+    return f"{type(exc).__name__}: {exc}"[:1000]
+
+
 @celery_app.task(bind=True, name="app.worker.tasks.run_assessment_job", max_retries=3)
 def run_assessment_job(self, job_id: str) -> dict[str, str]:
     try:
@@ -55,7 +59,7 @@ def run_assessment_job(self, job_id: str) -> dict[str, str]:
         with SessionLocal.begin() as db:
             job = db.get(JobRun, UUID(job_id))
             if job is not None:
-                job.error_summary = str(exc)[:1000]
+                job.error_summary = _job_error_summary(exc)
                 job.status = "failed" if self.request.retries >= self.max_retries else "queued"
                 if job.status == "failed":
                     job.finished_at = datetime.now(UTC)

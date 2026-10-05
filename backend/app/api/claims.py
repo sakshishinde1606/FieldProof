@@ -35,6 +35,7 @@ router = APIRouter(prefix="/claims", tags=["claims"])
 
 CLAIM_STATUSES = {"submitted", "under_review", "closed", "withdrawn"}
 RISK_BANDS = {"low", "medium", "high", "critical", "insufficient_data"}
+MAX_CSV_EXPORT_ROWS = 1000
 
 
 @router.get("/exports/claims.csv")
@@ -53,7 +54,9 @@ def export_claim_queue_csv(
         statement = statement.where(Claim.status == status_filter)
     if risk_band is not None:
         statement = statement.where(Assessment.risk_band == risk_band)
-    rows = db.execute(statement.order_by(Assessment.score.desc().nullslast(), Claim.id).limit(1000)).all()
+    rows = db.execute(
+        statement.order_by(Assessment.score.desc().nullslast(), Claim.id).limit(MAX_CSV_EXPORT_ROWS)
+    ).all()
     output = StringIO(newline="")
     columns = [
         "claim_id",

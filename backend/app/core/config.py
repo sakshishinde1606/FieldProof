@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,9 +9,9 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://fieldproof:fieldproof-local-only@localhost:5432/fieldproof"
     jwt_secret: str = "development-only-change-me"
     jwt_algorithm: str = "HS256"
-    access_token_minutes: int = 60
+    access_token_minutes: int = Field(default=60, ge=5, le=1440)
     demo_admin_email: str = "admin@example.test"
-    demo_admin_password: str = "change-me"
+    demo_admin_password: str = Field(default="change-me", min_length=8)
     redis_url: str = "redis://localhost:6379/0"
     minio_endpoint: str = "localhost:9000"
     minio_access_key: str = "fieldproof"

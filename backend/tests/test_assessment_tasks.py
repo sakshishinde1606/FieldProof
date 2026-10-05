@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from app.models import JobRun
-from app.worker.tasks import run_assessment_job
+from app.worker.tasks import _job_error_summary, run_assessment_job
 
 
 def test_assessment_task_updates_job_and_stores_assessment_id(monkeypatch, caplog):
@@ -87,3 +87,9 @@ def test_assessment_task_returns_completed_job_without_duplicate_assessment(monk
     assert first_delivery == redelivery == job.output_ref
     assert scoring_calls == []
     assert sum(record.event == "assessment.job.replayed" for record in caplog.records) == 2
+
+
+def test_job_error_summary_includes_exception_type() -> None:
+    from psycopg.errors import CheckViolation
+
+    assert _job_error_summary(CheckViolation("band constraint")) == "CheckViolation: band constraint"

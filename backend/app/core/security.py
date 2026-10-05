@@ -10,6 +10,8 @@ password_hash = PasswordHash.recommended()
 
 
 def hash_password(password: str) -> str:
+    if len(password) < 8:
+        raise ValueError("password must be at least 8 characters")
     return password_hash.hash(password)
 
 
