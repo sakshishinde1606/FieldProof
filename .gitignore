@@ -4,11 +4,16 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
+.pytest-temp/
+.tmp/
 *.egg-info/
 backend/.earthengine/
 backend/celerybeat-schedule
+celerybeat-schedule
 gee-spike-result.json
 node_modules/
 dist/
+test-results/
+playwright-report/
 frontend/test-results/
 frontend/playwright-report/

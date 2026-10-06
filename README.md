@@ -24,7 +24,7 @@ Copy `.env.example` to `.env` before starting Compose. The seeded demo administr
 
 ```text
 Email:    admin@example.test
-Password: change-me
+Password: change-me  (local demo only)
 ```
 
 Change these values in `.env` before sharing the machine or exposing the services. After logging in, open the queue, select a claim, run an assessment, record a review, and use the PDF and CSV download actions. The score is ranking for analyst review, not proof of fraud.
