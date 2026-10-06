@@ -33,7 +33,7 @@ Compose MinIO images now come from Chainguard at `cgr.dev/chainguard/minio:lates
 | 22 | GitHub Actions | Lint/tests/build/Docker pass (implemented; backend job applies migrations against PostGIS before tests) |
 | 23 | Readiness/auth/report/export hardening | Operator diagnoses job/dependency failures (implemented; readiness checks DB/Redis/MinIO, auth bounds and export cap are tested) |
 | 24 | Clean-machine Compose, seed/process/docs | Demo runs without manual DB edits (documented seed and ingest commands; image includes WeasyPrint libraries) |
-| 25 | Rehearsal and blocker fixes | Full demo narrative completes |
+| 25 | Rehearsal and blocker fixes | Full demo narrative completes (script in `docs/DEMO.md`) |
 
 ## Day 1 GEE spike checklist
 - [ ] Confirm representative Ludhiana wheat parcel boundaries, source and CRS.
@@ -81,3 +81,4 @@ Day 21 implementation status: python -m app.benchmark evaluates all 100 determin
 
 Missing-data correction: scoring version 2024-25.2 marks neighborhood or Isolation Forest components unavailable when required target/cohort features are absent, renormalizes available weights, and assigns `insufficient_data` below the configured 50% confidence threshold. The dashboard uses the matching Isolation Forest anomaly wording. Deterministic GEE fixture profiles and `ingest-all-synthetic-observations` now cover all 40 seeded parcels, including cloudy/missing cases. Backend and frontend tests cover these changes.
 Day 24 clean-machine demo: README documents copying `.env.example` to `.env`, starting Compose, running idempotent `seed-demo`, and running `ingest-all-synthetic-observations`. `seed-demo` creates the demo administrator, parcels, and claims; the backend Dockerfile installs the system libraries required by WeasyPrint. Compose syntax was checked; the in-container PDF export and live Docker-stack rehearsal are pending Docker Engine access.
+Day 25 rehearsal: `docs/DEMO.md` provides the analyst demo script from queue through review, audit, PDF, CSV, and benchmark. The script labels the benchmark as synthetic scenario results, not real-world fraud accuracy, and records fixture, synthetic parcel, and environment limitations.
