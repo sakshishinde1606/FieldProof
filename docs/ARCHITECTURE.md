@@ -1,7 +1,7 @@
 # Architecture
 
 ## Components and data flow
-A scheduled or admin-triggered batch job enters Redis/Celery. A worker calls the GEE adapter, filters Sentinel-2 SR Harmonized imagery, masks clouds, computes NDVI composites, and reduces parcel geometries. Raw responses are cached in MinIO; normalized observations are stored in PostGIS. Claims and boundaries enter through validated imports. Assessment reads stored claims/observations, computes versioned features and rules plus a bounded Isolation Forest component, then persists an immutable result. FastAPI serves queue, case evidence, reviews, audit and exports. React consumes the API and persisted observations only; it never calls GEE.
+A scheduled or admin-triggered batch job enters Redis/Celery. A worker calls the GEE adapter, filters Sentinel-2 SR Harmonized imagery, masks clouds, computes NDVI composites, and reduces parcel geometries. In the demo and CI, the adapter reads recorded fixture JSON rather than live Sentinel-2 responses. Raw responses are cached in MinIO; normalized observations are stored in PostGIS. Claims and boundaries enter through validated imports. Assessment reads stored claims/observations, computes versioned features and rules plus a bounded Isolation Forest component, then persists an immutable result. FastAPI serves queue, case evidence, reviews, audit and exports. React consumes the API and persisted observations only; it never calls GEE.
 
 Weather (CHIRPS or ERA5-Land) is optional after Sentinel-2 works, behind the same batch/cache/persistence pattern.
 

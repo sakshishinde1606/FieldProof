@@ -3,15 +3,12 @@
 ## Interpretation
 The 0â€“100 score ranks claims for human verification: ranking, not proof of fraud, and not an indemnity decision. Show evidence, uncertainty, flags, confidence, scoring version and input hash. Do not fabricate fraud labels.
 
-## Five provisional components
-Weights total 100%; anomaly contribution is capped at 18%.
-1. Claim integrity (25%): duplicate/overlapping claims, impossible chronology, claimed area versus parcel area. Explain each signal; duplication alone is not proof.
+## Configured and active components
+The YAML weights sum to 100%, but the current scorer has four active numeric components. Claim integrity is 25%, canopy-loss mismatch is 25%, neighborhood anomaly is 15%, and the bounded Isolation Forest uses the 18% `observation_quality_and_ml` allocation. The 17% `loss_persistence` allocation is reserved in the configuration and is not an active component in this frozen slice. Available active weights are renormalized; unavailable components never contribute zero risk. Observation quality affects confidence and component availability rather than adding a separate numeric risk score.
+1. Claim integrity (25%): duplicate/overlapping claims, impossible chronology, claimed area versus parcel area. Explain each signal; duplication alone is a review signal.
 2. Canopy-loss mismatch (25%): claimed loss date versus NDVI change relative to the parcel's own pre-loss baseline, subject to coverage/window minimums.
-3. Loss persistence (17%): compare near-total loss claim with sustained decline versus quick recovery/no meaningful drop; requires adequate post-loss observations.
-4. Neighborhood anomaly (15%): robust comparison to nearby same-crop/season parcels with minimum cohort size and compatibility.
-5. Observation quality and bounded ML (18%): report cloud-free observations/valid pixels; quality primarily affects confidence. Isolation Forest on engineered features contributes at most 18 points and uses no fraud labels. Cloud gaps alone never raise mismatch risk.
-
-The specification names observation quality as a score component while also requiring missingness to reduce confidence. Keep coverage distinct from mismatch and resolve its exact score contribution with scenarios.
+3. Neighborhood anomaly (15%): comparison to nearby same-crop/season parcels with minimum cohort size and compatible target features.
+4. Isolation Forest (up to 18%): fixed-seed model over `area_ratio` and `claimed_loss_pct`, with cohort percentile and per-feature deviation context. It uses no fraud labels.
 
 ## Missing data and Isolation Forest
 Each component returns normalized 0â€“100 value, flags, inputs and availability. Exclude unavailable component weights and renormalize; never substitute zero for a missing target or cohort feature. Expose available-weight fraction and confidence. Below the YAML `insufficient_data_confidence_threshold`, assign the `insufficient_data` band and capped confidence; the numeric score remains visible for context. The threshold is 50% in scoring version 2024-25.2. Persist exact feature values/units/null state, observation IDs, config/model versions, cohort definition and canonical input hash; same inputs/version must replay identically.
@@ -67,7 +64,7 @@ Values are illustrative pending scenario tuning. Validate keys/ranges, weight su
 ## Day 12 implemented rules
 The first deterministic scorer implements the claim-integrity and canopy-loss components. Integrity flags cover claimed area above the parcel tolerance, a claim date earlier than the loss date, and another claim on the same parcel within the configured date window. The duplicate signal is explicitly described as a review signal. Canopy mismatch compares the mean NDVI of quality-qualified observations before and after the reported loss date; a substantial claimed loss with a decline below the configured threshold creates an explainable flag. Each flag stores its feature values, YAML threshold, and plain-language explanation.
 
-Only available component weights enter the normalized score. Low coverage or missing baseline/post-loss observations make canopy scoring unavailable and lower confidence; they do not create a risk contribution. Configuration and canonical input snapshots receive SHA-256 hashes. The remaining planned components are not implemented in this slice.
+Only available component weights enter the normalized score. Low coverage or missing baseline/post-loss observations make canopy scoring unavailable and lower confidence; they do not create a risk contribution. Configuration and canonical input snapshots receive SHA-256 hashes. Loss persistence remains reserved but unimplemented in this slice. Live Earth Engine ingestion exists as an opt-in adapter path; the demo and CI use recorded fixture data.
 Neighborhood comparisons use other claims within the configured 10 km parcel radius. The cohort count and minimum are stored in assessment features. The component is omitted when the cohort is sparse; that unavailable weight lowers confidence.
 
 Isolation Forest uses the YAML-selected area ratio and claimed loss percentage with the fixed random seed. Assessments persist the model version, lower-tail cohort percentile, cohort size and normalized deviation explanations for each input feature. The component stays unavailable below the configured cohort minimum. Benchmark archetypes are synthetic scenario results, not fraud labels or measures of real-world fraud performance.
