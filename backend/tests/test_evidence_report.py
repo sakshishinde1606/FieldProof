@@ -42,4 +42,4 @@ def test_report_renders_assessment_and_review_content_as_pdf(monkeypatch):
     assert "not proof of fraud" in captured["html"]
     assert "recorded fixture data, not live Sentinel-2" in captured["html"]
     assert "field_visit_required" in captured["html"]
-    assert "cohort anomaly percentile" in captured["html"]
+    assert "Isolation Forest: top 95% most anomalous in cohort" in captured["html"]
