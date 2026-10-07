@@ -74,3 +74,15 @@ Isolation Forest uses the YAML-selected area ratio and claimed loss percentage w
 Neighborhood scoring requires enough complete nearby rows and a real target area ratio. Isolation Forest requires a complete cohort and all configured target features. Missing values are not replaced with zero; unavailable components are omitted before weight renormalization. Confidence below the configured threshold produces `insufficient_data`, even when claim-derived components have valid numeric scores.
 
 Demo fixture observations cover every seeded synthetic parcel. The deterministic profiles include healthy canopy after claimed total loss, an observed NDVI drop, legitimate weather loss, and cloudy or missing evidence. These are synthetic review scenarios, not fraud labels.
+
+## Known gaps
+
+`loss_persistence` has a 17% allocation in `scoring_v1.yaml`, but no loss-persistence scorer is implemented. That 17% is not assigned to another component: the scorer omits the unavailable allocation, then renormalizes the weights of the available implemented components. Isolation Forest continues to use its separate configured 18% `observation_quality_and_ml` allocation. As a result, the effective contribution of active components can be larger than their raw YAML weights.
+
+Possible approaches for a later scoring version are:
+
+1. Implement a distinct persistence measure from adequate post-loss observations, such as whether vegetation decline persists or recovers over the configured follow-up window, with explicit quality and missing-data rules.
+2. Keep the component unavailable until evidence and validation are sufficient, then add it with a new immutable scoring version and report its effective weight.
+3. Remove the reserved allocation in a new scoring version and explicitly redistribute it among validated components, with benchmark and analyst review before adoption.
+
+These are design options only. The current scorer and YAML remain unchanged, and no persistence signal is implied by the current score.
