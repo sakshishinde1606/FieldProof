@@ -2,6 +2,13 @@
 
 Explainable crop-insurance claim triage for analyst review. The score is ranking, not proof of fraud. This repository is in Week 1 scaffolding; the GEE feasibility spike must confirm imagery coverage before the proposed demo area/season is treated as viable.
 
+## Limitations
+
+- The demo uses recorded fixture observations instead of live Sentinel-2 data.
+- Parcel boundaries and claims are illustrative synthetic data, not authoritative real-world parcels or claimant records.
+- Benchmark results are synthetic scenario results, not real-world fraud accuracy.
+- Scores rank claims for analyst review; they are not proof of fraud and do not decide indemnity.
+
 ## Local setup
 1. Install Docker Compose and Python 3.12.
 2. Create `.env` first by copying `.env.example` to `.env`, then change local demo secrets before sharing the machine or exposing ports. Compose reads these values.
