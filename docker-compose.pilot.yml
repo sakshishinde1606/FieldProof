@@ -1,0 +1,69 @@
+services:
+  db:
+    env_file: .env.pilot
+    environment:
+      POSTGRES_DB: fieldproof_pilot
+      POSTGRES_USER: fieldproof_pilot
+      POSTGRES_PASSWORD: fieldproof-pilot-local-only
+    ports: !override ["55432:5432"]
+    volumes: ["fieldproof_pilot_postgres_data:/var/lib/postgresql/data"]
+  migrate:
+    env_file: .env.pilot
+    environment:
+      DATABASE_URL: postgresql+psycopg://fieldproof_pilot:fieldproof-pilot-local-only@db:5432/fieldproof_pilot
+  minio:
+    environment:
+      MINIO_ROOT_USER: fieldproof_pilot
+      MINIO_ROOT_PASSWORD: fieldproof-pilot-local-only
+      MINIO_BUCKET: fieldproof-evidence
+    ports: !override ["59000:9000", "59001:9001"]
+    volumes: ["fieldproof_pilot_minio_data:/data"]
+  minio-init:
+    env_file: .env.pilot
+    environment:
+      MINIO_ROOT_USER: fieldproof_pilot
+      MINIO_ROOT_PASSWORD: fieldproof-pilot-local-only
+  api:
+    env_file: .env.pilot
+    environment:
+      DATABASE_URL: postgresql+psycopg://fieldproof_pilot:fieldproof-pilot-local-only@db:5432/fieldproof_pilot
+      REDIS_URL: redis://redis:6379/0
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: fieldproof_pilot
+      MINIO_SECRET_KEY: fieldproof-pilot-local-only
+      MINIO_BUCKET: fieldproof-evidence
+      MINIO_SECURE: "false"
+      JWT_SECRET: fieldproof-pilot-local-secret
+      DEMO_ADMIN_EMAIL: pilot-admin@example.test
+      DEMO_ADMIN_PASSWORD: pilot-demo-local-only
+    ports: !override ["58000:8000"]
+    volumes:
+      - "./backend:/app"
+      - "./data:/data:ro"
+      - "C:/fieldproof-private:/pilot:ro"
+  worker:
+    env_file: .env.pilot
+    environment:
+      DATABASE_URL: postgresql+psycopg://fieldproof_pilot:fieldproof-pilot-local-only@db:5432/fieldproof_pilot
+      REDIS_URL: redis://redis:6379/0
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: fieldproof_pilot
+      MINIO_SECRET_KEY: fieldproof-pilot-local-only
+      MINIO_BUCKET: fieldproof-evidence
+      MINIO_SECURE: "false"
+      JWT_SECRET: fieldproof-pilot-local-secret
+  scheduler:
+    env_file: .env.pilot
+    environment:
+      DATABASE_URL: postgresql+psycopg://fieldproof_pilot:fieldproof-pilot-local-only@db:5432/fieldproof_pilot
+      REDIS_URL: redis://redis:6379/0
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: fieldproof_pilot
+      MINIO_SECRET_KEY: fieldproof-pilot-local-only
+      MINIO_BUCKET: fieldproof-evidence
+      MINIO_SECURE: "false"
+  web:
+    ports: !override ["53000:80"]
+volumes:
+  fieldproof_pilot_postgres_data:
+  fieldproof_pilot_minio_data:

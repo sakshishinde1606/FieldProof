@@ -1,6 +1,6 @@
 # FieldProof
 
-Explainable crop-insurance claim triage for analyst review. The score is ranking, not proof of fraud. This repository is in Week 1 scaffolding; the GEE feasibility spike must confirm imagery coverage before the proposed demo area/season is treated as viable.
+Explainable crop-insurance claim triage for analyst review. The score is ranking, not proof of fraud. The repository includes a synthetic demo and an isolated Sentinel-2 pilot for one Ludhiana parcel. An independent Earth Engine rerun reproduced the pilot's stored NDVI summary values; see [docs/PILOT.md](docs/PILOT.md) for the scene dates, processing details, and provenance limits. This pilot does not validate crop-loss ground truth or establish operational scoring accuracy.
 
 ## Limitations
 
@@ -44,4 +44,8 @@ python -m app.gee_spike --geojson <one-authoritative-parcel.geojson> --project <
 The script records matching scene count and parcel NDVI reduction. It is a feasibility check, not production ingestion; inspect cloud masking, scale, geometry CRS and valid-pixel interpretation before using results. See docs/PLAN.md checklist.
 
 See AGENTS.md and docs for architecture, data contract, scoring and delivery plan.
+
+## Isolated Sentinel-2 pilot
+
+The recorded Earth Engine pilot runs in a separate Compose project and database. Follow [docs/PILOT.md](docs/PILOT.md) and inspect the resolved pilot Compose configuration before allowing its migration service to run. The pilot uses the `sentinel2_pilot` observation source and keeps the original CSV provenance in MinIO and PostGIS. The synthetic 90% claim is not verified ground truth, and NDVI is not a crop-loss percentage.
 The `ingest-all-synthetic-observations` command loads deterministic fixture observations for all 40 seeded parcels, including healthy-canopy-after-loss, observed NDVI-drop, legitimate weather-loss, and cloudy/missing-data profiles. It caches a batch response in MinIO and upserts observations into PostGIS. For a single parcel, run `docker compose exec api python -m app.cli ingest-observations --parcel-ref SYNTH-P-001`; repeated `--parcel-ref` options batch selected parcels. Re-running the same batch is idempotent. `--mode replay` requires the cached object and never reads the fixture file. Fixture mode is the default. For authoritative imported parcels only, configure GEE_PROJECT and use `--mode live` with `--start`/`--end` to run the Sentinel-2 reduceRegions batch; this requires Earth Engine credentials and is not used by tests or CI.
