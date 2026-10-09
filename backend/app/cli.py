@@ -18,9 +18,15 @@ from app.services.observation_ingestion import (
     MinioRawResponseCache,
     ingest_observation_batch,
 )
+from app.services.pilot_ingestion import import_pilot_observations
 
 SEASON = "rabi-2024-25"
 DISTRICT = "Ludhiana"
+
+
+def require_pilot_database() -> None:
+    if "/fieldproof_pilot" not in get_settings().database_url:
+        raise RuntimeError("Pilot commands require DATABASE_URL to target the isolated fieldproof_pilot database")
 
 
 def default_fixture_path() -> Path:
@@ -96,7 +102,7 @@ def seed_demo() -> None:
     print("Seeded 40 synthetic parcels and 100 synthetic claims (no claimant PII).")
 
 
-def import_geojson(path: Path) -> None:
+def import_geojson(path: Path, *, pilot: bool = False) -> None:
     """Import a FeatureCollection; each feature must include parcel_ref and area_ha properties."""
     payload = json.loads(path.read_text(encoding="utf-8"))
     if payload.get("type") != "FeatureCollection" or not isinstance(payload.get("features"), list):
@@ -132,11 +138,87 @@ def import_geojson(path: Path) -> None:
                     metadata_json={
                         "import_source": path.name,
                         "synthetic": bool(properties.get("synthetic", False)),
+                        **(
+                            {
+                                "pilot": True,
+                                "boundary_status": "user_drawn_public_imagery",
+                                "usage_rights": "approved_pilot_processing",
+                            }
+                            if pilot
+                            else {}
+                        ),
                     },
                 )
             )
             imported += 1
     print(f"Imported {imported} parcels from {path}")
+
+
+def import_pilot_parcel(path: Path) -> None:
+    require_pilot_database()
+    import_geojson(path, pilot=True)
+
+
+def ingest_pilot_csv(csv_path: Path, parcel_ref: str) -> None:
+    require_pilot_database()
+    settings = get_settings()
+    cache = MinioRawResponseCache.from_settings(settings)
+    with SessionLocal.begin() as db:
+        parcel = db.scalar(select(Parcel).where(Parcel.parcel_ref == parcel_ref))
+        if parcel is None:
+            raise ValueError(f"Unknown pilot parcel reference: {parcel_ref}")
+        count = import_pilot_observations(db, parcel, csv_path, cache)
+    print(json.dumps({"parcel_ref": parcel_ref, "source": "sentinel2_pilot", "observations_imported": count}))
+
+
+def seed_pilot_claim(parcel_ref: str) -> None:
+    require_pilot_database()
+    with SessionLocal.begin() as db:
+        parcel = db.scalar(select(Parcel).where(Parcel.parcel_ref == parcel_ref))
+        if parcel is None:
+            raise ValueError(f"Unknown pilot parcel reference: {parcel_ref}")
+        policy_ref = "SYNTHETIC-LUDHIANA-001"
+        existing = db.scalar(select(Claim).where(Claim.policy_ref == policy_ref))
+        if existing is not None:
+            raise ValueError(f"Pilot claim already exists: {policy_ref}")
+        db.add(
+            Claim(
+                policy_ref=policy_ref,
+                parcel_id=parcel.id,
+                claimed_crop="wheat",
+                loss_date=date(2025, 1, 18),
+                claim_date=date(2025, 1, 21),
+                claimed_area_ha=float(parcel.area_ha),
+                claimed_loss_pct=90.0,
+                status="submitted",
+                source_ref="recorded_sentinel2_pilot",
+                metadata_json={
+                    "pilot": True,
+                    "synthetic_claim": True,
+                    "loss_not_ground_truth_verified": True,
+                    "claimed_loss_is_synthetic": True,
+                },
+            )
+        )
+    print(f"Created synthetic pilot claim {policy_ref} for {parcel_ref}")
+
+
+def create_pilot_user() -> None:
+    require_pilot_database()
+    settings = get_settings()
+    with SessionLocal.begin() as db:
+        email = settings.demo_admin_email.lower()
+        if db.scalar(select(User.id).where(User.email == email)) is not None:
+            raise ValueError(f"Pilot user already exists: {email}")
+        db.add(
+            User(
+                email=email,
+                password_hash=hash_password(settings.demo_admin_password),
+                display_name="Pilot Administrator",
+                role="admin",
+            )
+        )
+    print(f"Created local pilot administrator {email}")
 
 
 def synthetic_fixture_refs(fixture_path: Path) -> list[str]:
@@ -218,6 +300,18 @@ def main() -> None:
     ingest_all.add_argument("--fixture", type=Path, default=default_fixture_path())
     importer = commands.add_parser("import-geojson", help="Import validated parcel GeoJSON")
     importer.add_argument("path", type=Path)
+    pilot_importer = commands.add_parser(
+        "import-pilot-parcel", help="Import an approved pilot parcel into the pilot database"
+    )
+    pilot_importer.add_argument("path", type=Path)
+    pilot_observations = commands.add_parser(
+        "ingest-pilot-observations", help="Import recorded Sentinel-2 pilot CSV observations"
+    )
+    pilot_observations.add_argument("csv_path", type=Path)
+    pilot_observations.add_argument("--parcel-ref", required=True)
+    pilot_claim = commands.add_parser("seed-pilot-claim", help="Create the synthetic pilot claim")
+    pilot_claim.add_argument("--parcel-ref", required=True)
+    commands.add_parser("create-pilot-user", help="Create the local pilot dashboard administrator")
     observations = commands.add_parser(
         "ingest-observations", help="Fetch fixture, replay cache, or live GEE observations into MinIO/PostGIS"
     )
@@ -231,6 +325,14 @@ def main() -> None:
         seed_demo()
     elif args.command == "import-geojson":
         import_geojson(args.path)
+    elif args.command == "import-pilot-parcel":
+        import_pilot_parcel(args.path)
+    elif args.command == "ingest-pilot-observations":
+        ingest_pilot_csv(args.csv_path, args.parcel_ref)
+    elif args.command == "seed-pilot-claim":
+        seed_pilot_claim(args.parcel_ref)
+    elif args.command == "create-pilot-user":
+        create_pilot_user()
     elif args.command == "ingest-all-synthetic-observations":
         ingest_all_synthetic_observations(args.fixture)
     elif args.command == "ingest-observations":
