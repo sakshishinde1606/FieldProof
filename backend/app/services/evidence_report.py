@@ -7,7 +7,9 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "templates"
 
 
-def render_evidence_pdf(claim: dict, parcel: dict, assessment: dict | None, reviews: list[dict]) -> bytes:
+def render_evidence_pdf(
+    claim: dict, parcel: dict, assessment: dict | None, reviews: list[dict], observations: list[dict] | None = None
+) -> bytes:
     environment = Environment(
         loader=FileSystemLoader(TEMPLATE_DIR),
         autoescape=select_autoescape(["html", "xml"]),
@@ -17,6 +19,7 @@ def render_evidence_pdf(claim: dict, parcel: dict, assessment: dict | None, revi
         parcel=parcel,
         assessment=assessment,
         reviews=reviews,
+        observations=observations or [],
         disclaimer="Ranking for analyst review; not proof of fraud.",
     )
     from weasyprint import HTML

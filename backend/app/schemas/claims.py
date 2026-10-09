@@ -75,6 +75,7 @@ class ParcelEvidenceResponse(BaseModel):
     district: str
     crop: str
     season: str
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class ObservationResponse(BaseModel):

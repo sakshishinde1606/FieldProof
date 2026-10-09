@@ -71,6 +71,7 @@ def evidence_objects():
         district="Ludhiana",
         crop="wheat",
         season="rabi-2024-25",
+        metadata_json={"synthetic": True},
     )
     assessment = SimpleNamespace(
         id=assessment_id,
@@ -151,6 +152,7 @@ def test_claim_detail_returns_stored_geojson_ndvi_coverage_and_flags_without_gee
     payload = response.json()
     assert payload["claim"]["policy_ref"] == "SYNTH-C-0001"
     assert payload["parcel"]["geometry"]["type"] == "Polygon"
+    assert payload["parcel"]["metadata"]["synthetic"] is True
     assert payload["observations"][0]["mean_ndvi"] == 0.31
     assert payload["observations"][0]["coverage_metadata"] == {"fixture": True, "scale_m": 10}
     assert payload["assessment"]["flags"][0]["code"] == "ndvi_drop"

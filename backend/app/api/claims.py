@@ -172,6 +172,7 @@ def _parcel_response(parcel: Parcel) -> ParcelEvidenceResponse:
         district=parcel.district,
         crop=parcel.crop,
         season=parcel.season,
+        metadata=parcel.metadata_json or {},
     )
 
 
@@ -275,13 +276,20 @@ def download_claim_evidence_pdf(
     if row is None:
         raise HTTPException(status_code=404, detail="Claim not found")
     claim, parcel, assessment = row
+    observations = db.scalars(
+        select(Observation)
+        .where(Observation.parcel_id == parcel.id)
+        .order_by(Observation.window_start, Observation.window_end, Observation.source)
+    ).all()
     reviews = db.scalars(select(Review).where(Review.claim_id == claim.id).order_by(Review.created_at, Review.id)).all()
     review_values = [ReviewResponse.model_validate(review).model_dump(mode="json") for review in reviews]
+    observation_values = [_observation_response(item).model_dump(mode="json") for item in observations]
     pdf = render_evidence_pdf(
         _claim_response(claim).model_dump(mode="json"),
         _parcel_response(parcel).model_dump(mode="json"),
         _assessment_response(assessment).model_dump(mode="json") if assessment else None,
         review_values,
+        observation_values,
     )
     return Response(
         pdf,
