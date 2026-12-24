@@ -32,7 +32,7 @@ async function parseResponse<T>(response: Response): Promise<T> {
 }
 
 export async function login(email: string, password: string): Promise<TokenResponse> {
-  const response = await fetch(API_BASE + "/auth/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ username: email, password }) });
+  const response = await fetch(API_BASE + "/api/v1/auth/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ username: email, password }) });
   return parseResponse<TokenResponse>(response);
 }
 
