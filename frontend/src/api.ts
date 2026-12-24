@@ -1,6 +1,8 @@
 import type { MultiPolygon, Polygon } from "geojson";
 
-export const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
+const configuredApiBase = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
+const apiOrigin = configuredApiBase.replace(/\/api\/v1$/, "");
+export const API_BASE = apiOrigin + "/api/v1";
 export type TokenResponse = { access_token: string; token_type: string; expires_in: number };
 export type User = { id: string; email: string; role: "analyst" | "admin" };
 export type QueueAssessment = { id: string; score: number; risk_band: string; confidence: number; scoring_version: string; assessed_at: string };
@@ -32,12 +34,12 @@ async function parseResponse<T>(response: Response): Promise<T> {
 }
 
 export async function login(email: string, password: string): Promise<TokenResponse> {
-  const response = await fetch(API_BASE + "/api/v1/auth/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ username: email, password }) });
+  const response = await fetch(API_BASE + "/auth/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ username: email, password }) });
   return parseResponse<TokenResponse>(response);
 }
 
 export async function getCurrentUser(token: string): Promise<User> {
-  const response = await fetch(API_BASE + "/api/v1/auth/me", { headers: { Authorization: "Bearer " + token } });
+  const response = await fetch(API_BASE + "/auth/me", { headers: { Authorization: "Bearer " + token } });
   return parseResponse<User>(response);
 }
 

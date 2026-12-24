@@ -31,7 +31,7 @@ Push this repository to GitHub, then create a Render Blueprint from `render.yaml
 | `MINIO_SECRET_KEY` | R2 secret access key |
 | `DEMO_ADMIN_PASSWORD` | A dedicated demo password |
 
-For `fieldproof-web`, set `VITE_API_BASE_URL` to the API URL with the version prefix, for example `https://fieldproof-api.onrender.com/api/v1`. If Render assigns a different service hostname, update both `VITE_API_BASE_URL` and the API's `CORS_ORIGINS` and redeploy.
+For `fieldproof-web`, set `VITE_API_BASE_URL` to the API URL with the version prefix, for example `https://fieldproof-api.onrender.com/api/v1`. The frontend normalizes the URL, so the bare API origin (`https://fieldproof-api.onrender.com`) also works. If Render assigns a different service hostname, update both `VITE_API_BASE_URL` and the API's `CORS_ORIGINS` and redeploy.
 
 The API starts with `backend/render-start.sh`, which applies Alembic migrations and then starts Uvicorn on Render's `PORT`. Render's free API instance sleeps after inactivity, so the first request after a quiet period will be slow.
 
