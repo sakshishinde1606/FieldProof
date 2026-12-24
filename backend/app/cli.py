@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from geoalchemy2.shape import from_shape, to_shape
-from shapely.geometry import box, shape
+from shapely.geometry import box, shape, MultiPolygon
 from sqlalchemy import select
 
 from app.core.config import get_settings
@@ -61,7 +61,7 @@ def seed_demo() -> None:
                 col, row = index % 8, index // 8
                 west = 75.70 + col * 0.008
                 south = 30.70 + row * 0.008
-                geom = box(west, south, west + 0.003, south + 0.003)
+                geom = MultiPolygon([box(west, south, west + 0.003, south + 0.003)])
                 parcel = Parcel(
                     parcel_ref=ref,
                     geom=from_shape(geom, srid=4326),

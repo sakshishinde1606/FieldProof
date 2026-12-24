@@ -33,7 +33,7 @@ services:
       - key: MINIO_SECURE
         value: "true"
       - key: MINIO_REGION
-        value: "auto"
+        value: "eu-central-003"
       - key: CELERY_TASK_ALWAYS_EAGER
         value: "true"
       - key: SEED_DEMO_ON_START
