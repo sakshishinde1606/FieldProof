@@ -1,0 +1,60 @@
+services:
+  - type: web
+    name: fieldproof-api
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: sh render-start.sh
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_MINUTES
+        value: "60"
+      - key: CORS_ORIGINS
+        sync: false
+      - key: MINIO_ENDPOINT
+        sync: false
+      - key: MINIO_ACCESS_KEY
+        sync: false
+      - key: MINIO_SECRET_KEY
+        sync: false
+      - key: MINIO_BUCKET
+        value: fieldproof-evidence
+      - key: MINIO_SECURE
+        value: "true"
+      - key: MINIO_REGION
+        value: "auto"
+      - key: CELERY_TASK_ALWAYS_EAGER
+        value: "true"
+      - key: SEED_DEMO_ON_START
+        value: "false"
+      - key: DEMO_ADMIN_EMAIL
+        value: admin@example.test
+      - key: DEMO_ADMIN_PASSWORD
+        sync: false
+
+  - type: web
+    name: fieldproof-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_API_BASE_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

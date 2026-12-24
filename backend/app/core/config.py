@@ -18,10 +18,13 @@ class Settings(BaseSettings):
     minio_secret_key: str = "fieldproof-local-only"
     minio_bucket: str = "fieldproof-evidence"
     minio_secure: bool = False
+    minio_region: str | None = None
     gee_project: str | None = None
     gee_cloud_percentage: int = 80
     gee_scale_m: int = 10
     gee_crs: str = "EPSG:4326"
+    cors_origins: str = ""
+    celery_task_always_eager: bool = False
 
 
 @lru_cache

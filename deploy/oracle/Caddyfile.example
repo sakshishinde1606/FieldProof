@@ -1,0 +1,8 @@
+fieldproof.example.com {
+  reverse_proxy 127.0.0.1:18001
+}
+
+# If Claim Verifier runs on the same Oracle host, keep both site blocks in one host Caddyfile:
+# claim.example.com {
+#   reverse_proxy 127.0.0.1:18000
+# }

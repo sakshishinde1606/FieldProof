@@ -1,0 +1,34 @@
+services:
+  db:
+    restart: unless-stopped
+    ports: !override ["127.0.0.1:15432:5432"]
+
+  redis:
+    restart: unless-stopped
+    ports: !override ["127.0.0.1:16379:6379"]
+
+  minio:
+    restart: unless-stopped
+    ports: !override ["127.0.0.1:19000:9000", "127.0.0.1:19001:9001"]
+
+  minio-init:
+    env_file: .env
+
+  migrate:
+    env_file: .env
+
+  api:
+    restart: unless-stopped
+    env_file: .env
+    ports: !override ["127.0.0.1:18081:8000"]
+
+  web:
+    restart: unless-stopped
+    ports: !override ["${FIELD_BIND:-127.0.0.1}:${FIELD_PORT:-18001}:80"]
+
+  worker:
+    restart: unless-stopped
+
+  scheduler:
+    restart: unless-stopped
+

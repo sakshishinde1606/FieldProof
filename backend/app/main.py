@@ -1,4 +1,5 @@
 from fastapi import FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
 from minio import Minio
 from redis import Redis
 from sqlalchemy import text
@@ -12,6 +13,13 @@ from app.core.config import get_settings
 from app.db.session import engine
 
 app = FastAPI(title="FieldProof API", version="0.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[origin.strip() for origin in get_settings().cors_origins.split(",") if origin.strip()],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+)
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(benchmarks_router, prefix="/api/v1")
 app.include_router(claims_router, prefix="/api/v1")
@@ -44,6 +52,7 @@ def _readiness_minio() -> None:
         access_key=settings.minio_access_key,
         secret_key=settings.minio_secret_key,
         secure=settings.minio_secure,
+        region=settings.minio_region,
     )
     if not client.bucket_exists(settings.minio_bucket):
         raise RuntimeError(f"bucket {settings.minio_bucket!r} does not exist")
