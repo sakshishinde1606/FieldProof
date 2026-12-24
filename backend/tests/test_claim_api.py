@@ -359,3 +359,76 @@ def test_review_rejects_assessment_from_another_claim():
         app.dependency_overrides.clear()
 
     assert response.status_code == 404
+
+
+class EagerJobDB:
+    def __init__(self, claim_id):
+        self.claim_id = claim_id
+        self.job = None
+        self.final_status = "succeeded"
+
+    def scalar(self, statement):
+        return self.claim_id
+
+    def add(self, item):
+        self.job = item
+
+    def flush(self):
+        self.job.id = uuid4()
+
+    def commit(self):
+        pass
+
+    def rollback(self):
+        pass
+
+    def refresh(self, item):
+        item.status = self.final_status
+
+
+def test_assessment_request_runs_eagerly_and_returns_completed_status(monkeypatch):
+    claim_id, *_ = evidence_objects()
+    db = EagerJobDB(claim_id)
+    executed = []
+    monkeypatch.setattr("app.api.claims.get_settings", lambda: SimpleNamespace(celery_task_always_eager=True))
+    monkeypatch.setattr(
+        "app.worker.tasks.run_assessment_job.run",
+        lambda job_id: executed.append(job_id) or {"assessment_id": str(uuid4())},
+    )
+    monkeypatch.setattr(
+        "app.worker.tasks.run_assessment_job.delay",
+        lambda job_id: (_ for _ in ()).throw(AssertionError("delay should not be called")),
+    )
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[current_user] = lambda: SimpleNamespace(id=uuid4(), role="analyst", is_active=True)
+    try:
+        response = TestClient(app).post(f"/api/v1/claims/{claim_id}/assessments")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 202
+    assert response.json()["status"] == "succeeded"
+    assert executed == [str(db.job.id)]
+
+
+def test_assessment_request_surfaces_eager_failure_and_marks_job_failed(monkeypatch):
+    claim_id, *_ = evidence_objects()
+    db = EagerJobDB(claim_id)
+    db.final_status = "queued"
+
+    def fail(job_id):
+        raise RuntimeError("no SRID configured")
+
+    monkeypatch.setattr("app.api.claims.get_settings", lambda: SimpleNamespace(celery_task_always_eager=True))
+    monkeypatch.setattr("app.worker.tasks.run_assessment_job.run", fail)
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[current_user] = lambda: SimpleNamespace(id=uuid4(), role="analyst", is_active=True)
+    try:
+        response = TestClient(app).post(f"/api/v1/claims/{claim_id}/assessments")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 500
+    assert "no SRID configured" in response.json()["detail"]
+    assert db.job.status == "failed"
+    assert "no SRID configured" in db.job.error_summary

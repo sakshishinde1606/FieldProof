@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from csv import DictWriter
+from datetime import UTC, datetime
 from io import StringIO
 from typing import Any
 from uuid import UUID, uuid4
@@ -12,6 +14,7 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import require_role
+from app.core.config import get_settings
 from app.db.session import get_db
 from app.models import Assessment, AuditEvent, Claim, JobRun, Observation, Parcel, Review, User
 from app.schemas.claims import (
@@ -32,6 +35,8 @@ from app.services.assessment_service import record_review
 from app.services.evidence_report import render_evidence_pdf
 
 router = APIRouter(prefix="/claims", tags=["claims"])
+
+logger = logging.getLogger(__name__)
 
 CLAIM_STATUSES = {"submitted", "under_review", "closed", "withdrawn"}
 RISK_BANDS = {"low", "medium", "high", "critical", "insufficient_data"}
@@ -348,7 +353,28 @@ def request_assessment(
     db.commit()
     from app.worker.tasks import run_assessment_job
 
-    run_assessment_job.delay(str(job.id))
+    try:
+        if get_settings().celery_task_always_eager:
+            run_assessment_job.run(str(job.id))
+            db.refresh(job)
+        else:
+            run_assessment_job.delay(str(job.id))
+    except Exception as exc:
+        logger.exception(
+            "assessment job execution failed",
+            extra={"event": "assessment.job.dispatch_failed", "job_id": str(job.id), "error_type": type(exc).__name__},
+        )
+        db.rollback()
+        db.refresh(job)
+        if job.status not in {"succeeded", "failed"}:
+            job.status = "failed"
+            job.error_summary = f"{type(exc).__name__}: {exc}"[:1000]
+            job.finished_at = datetime.now(UTC)
+            db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Assessment failed: {type(exc).__name__}: {exc}",
+        ) from exc
     return AssessmentJobResponse(job_id=job.id, status=job.status)
 
 
