@@ -37,7 +37,7 @@ export async function login(email: string, password: string): Promise<TokenRespo
 }
 
 export async function getCurrentUser(token: string): Promise<User> {
-  const response = await fetch(API_BASE + "/auth/me", { headers: { Authorization: "Bearer " + token } });
+  const response = await fetch(API_BASE + "/api/v1/auth/me", { headers: { Authorization: "Bearer " + token } });
   return parseResponse<User>(response);
 }
 
